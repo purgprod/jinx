@@ -84,7 +84,7 @@ function showFreeFloatPieChart(freeFloatData) {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { 
@@ -131,7 +131,7 @@ function showPercentagePieChart(freeFloatData) {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { 
@@ -185,9 +185,9 @@ function renderizarGraficoFreeFloatHistorico(dados) {
         historicoChart.destroy();
     }
 
-    const labels = dados.map(d => new Date(d.data).toLocaleDateString());
-    const tokenIpoValues = dados.map(d => d.token_ipo);
-    const tokenFreeFloatValues = dados.map(d => d.token_freefloat);
+    // Quantidade de tokens é um snapshot — o valor do mês é o último registrado nele
+    const { labels, valores: tokenIpoValues } = PurgMonthly.agrupar(dados, 'data', 'token_ipo', 'ultimo');
+    const { valores: tokenFreeFloatValues } = PurgMonthly.agrupar(dados, 'data', 'token_freefloat', 'ultimo');
 
     historicoChart = new Chart(ctx, {
         type: 'line',
@@ -231,7 +231,7 @@ function renderizarGraficoFreeFloatHistorico(dados) {
                 x: {
                     title: {
                         display: true,
-                        text: 'Data'
+                        text: 'Mês'
                     }
                 }
             }

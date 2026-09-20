@@ -65,8 +65,8 @@ async function aceitarConviteGuardiao(req, res) {
         }
 
         // Tutelado não pode já ter 2 guardiões
-        const totalGuardioes = await RelacionamentosModel.contarGuardioesPorTutelado(tuteladoId);
-        if (totalGuardioes >= 2) {
+        const guardioesAtuais = await RelacionamentosModel.listarGuardioesPorTutelado(tuteladoId);
+        if (guardioesAtuais.length >= 2) {
             return res.status(409).json({
                 success: false,
                 message: 'O dependente já possui 2 responsáveis vinculados.'
@@ -106,6 +106,24 @@ async function aceitarConviteGuardiao(req, res) {
         });
 
         logger.info(`Convite de guardião aceito: guardião ${guardiaoId} → tutelado ${tuteladoId}`);
+
+        // Avisa um responsável pré-existente que um novo co-responsável foi adicionado
+        if (guardioesAtuais.length > 0) {
+            try {
+                const nomeNovoGuardiao = req.session.user.nome_completo || 'Um novo responsável';
+                for (const g of guardioesAtuais) {
+                    await EventosModel.criar({
+                        tipo:       'informativo',
+                        titulo:     'Novo responsável adicionado',
+                        mensagem:   `${nomeNovoGuardiao} agora também é responsável por um dependente que vocês compartilham.`,
+                        usuario_id: g.id,
+                    });
+                }
+            } catch (err) {
+                logger.error(`Erro ao notificar co-responsável sobre novo vínculo (tutelado ${tuteladoId}): ${err.message}`);
+            }
+        }
+
         return res.status(200).json({ success: true, message: 'Convite aceito. Vínculo familiar ativado.' });
 
     } catch (err) {

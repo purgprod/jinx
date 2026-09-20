@@ -1,7 +1,7 @@
 // routes/route_tokens.js
 const express = require('express');
 const router = express.Router();
-const { checkAuthenticated } = require('../middleware/auth');
+const { checkIsAdmin } = require('../middleware/auth');
 const TokensBuscarController = require('../controllers/tokens/controller_buscar_tokens');
 const TokensUpdateController = require('../controllers/tokens/controller_update_tokens');
 const TokensInativarController = require('../controllers/tokens/controller_inativar_tokens');
@@ -10,7 +10,7 @@ const TokensFreeFloatController = require('../controllers/tokens/controller_free
 const TokensFreeFloatHistoricosController = require('../controllers/tokens/controller_freefloat_historicos_tokens');
 
 // Todas as rotas de tokens requerem autenticação
-router.use('/api/tokens', checkAuthenticated);
+router.use('/api/tokens', checkIsAdmin);
 
 // Rota para carregar tokens
 router.get('/api/tokens', TokensBuscarController.getTokens);

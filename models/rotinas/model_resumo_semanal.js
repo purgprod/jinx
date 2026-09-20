@@ -16,8 +16,7 @@ const ResumoSemanalModel = {
             FROM users u
             INNER JOIN carteiras c ON c.usuario_id = u.usuario_id AND c.status_ativo = 1
             LEFT JOIN ranking r ON r.usuario_id = u.usuario_id
-            WHERE u.nami_ativo = 1
-              AND u.celular IS NOT NULL
+            WHERE u.celular IS NOT NULL
               AND u.apelido IS NOT NULL
         `);
         return rows;

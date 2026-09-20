@@ -55,13 +55,13 @@ const ManutencaoLigaUsuariosController = {
 
             for (const usuarioId in usuariosProcessados) {
                 const valorTotal = usuariosProcessados[usuarioId].valor_total;
-                let nomeLiga = 'Cobre I'; // padrão mais baixo
+                let nomeLiga = 'Bronze I'; // padrão mais baixo
 
                 const usuario = usuariosMap[usuarioId];
                 if (usuario) {
                     logger.info(`Assinatura do usuário ${usuarioId}: ${usuario.assinatura}`);
                     if (usuario.assinatura === 'Poppy Basic') {
-                        nomeLiga = 'Cobre I';
+                        nomeLiga = 'Bronze I';
                     } else {
                         for (const liga of ligasOrdenadas) {
                             if (valorTotal >= liga.valorMinimo) {
@@ -83,12 +83,13 @@ const ManutencaoLigaUsuariosController = {
             }
 
             // Etapa 5: Atualizar a liga no banco de dados
+            // Sequencial (não Promise.all): updates paralelos em carteiras.liga disparam o
+            // trigger trg_ranking_atualizar (DELETE + INSERT completo em `ranking`) em conexões
+            // concorrentes, causando ER_LOCK_DEADLOCK quando vários usuários mudam de liga no mesmo lote.
             logger.info('Iniciando atualização da liga dos usuários no banco de dados');
-            const promessasUpdate = Object.entries(usuariosProcessados).map(
-                ([usuarioId, dados]) =>
-                    UpdateLigaUsuariosModel.executarUpdate(dados.nomeLiga, usuarioId)
-            );
-            await Promise.all(promessasUpdate);
+            for (const [usuarioId, dados] of Object.entries(usuariosProcessados)) {
+                await UpdateLigaUsuariosModel.executarUpdate(dados.nomeLiga, usuarioId);
+            }
             logger.info('Atualização da liga dos usuários concluída com sucesso');
 
             return res.status(200).json({

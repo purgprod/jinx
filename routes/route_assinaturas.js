@@ -1,7 +1,7 @@
 // routes/route_assinaturas.js
 const express = require('express');
 const router = express.Router();
-const { checkAuthenticated } = require('../middleware/auth');
+const { checkIsAdmin } = require('../middleware/auth');
 const PorcentagemAssinaturasBuscarController = require('../controllers/assinaturas/controller_buscar_porcentagem_assinaturas');
 const UpdatePorcentagemAssinaturasController = require('../controllers/assinaturas/controller_update_porcentagem_assinaturas');
 const PagamentosAssinaturasHistoricoController = require('../controllers/assinaturas/controller_buscar_pagamento_assinaturas_historicos');
@@ -12,7 +12,7 @@ const UsuariosProTotalController = require('../controllers/assinaturas/controlle
 const UsuariosBasicTotalController = require('../controllers/assinaturas/controller_buscar_usuarios_basic_total');
 
 // Todas as rotas de assinaturas requerem autenticação
-router.use('/api/assinaturas', checkAuthenticated);
+router.use('/api/assinaturas', checkIsAdmin);
 
 // Rota para carregar o valor cobrado em porcentagem dos rendimentos das assinaturas
 router.get('/api/assinaturas/buscar-porcentagem', PorcentagemAssinaturasBuscarController.getPorcentagem);

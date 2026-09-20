@@ -31,6 +31,34 @@ const MetasVencidasUsuarioModel = {
             });
         });
     },
+
+    // Fallback: retorna as metas do payload da notificação pendente mais recente
+    // de meta_vencida para o usuário. Usado quando a query ao vivo retorna vazio
+    // (ex: meta foi concluída depois da notificação ser criada).
+    async buscarPayloadNotificacaoPendente(usuario_id) {
+        const query = `
+            SELECT payload
+            FROM notificacoes
+            WHERE usuario_id = ?
+              AND tipo = 'meta_vencida'
+              AND status = 'pendente'
+            ORDER BY data_criacao DESC
+            LIMIT 1
+        `;
+        return new Promise((resolve, reject) => {
+            connection.query(query, [usuario_id], (error, results) => {
+                if (error) {
+                    logger.error('[Webhook] Erro ao buscar payload de notificação meta_vencida:', error);
+                    return reject(new Error('Erro ao buscar payload de notificação.'));
+                }
+                if (!results.length) return resolve(null);
+                const payload = typeof results[0].payload === 'string'
+                    ? JSON.parse(results[0].payload)
+                    : results[0].payload;
+                resolve(payload?.metas ?? null);
+            });
+        });
+    },
 };
 
 module.exports = MetasVencidasUsuarioModel;

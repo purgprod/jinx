@@ -38,7 +38,7 @@ function loadFinancialResults() {
 			<p><strong>CNPJ:</strong> ${result.cnpj}</p>
                         <p><strong>Site:</strong> <a href="https://${result.site}" target="_blank">${result.site}</a></p>
                         <p><strong>Instagram:</strong> <a href="https://${result.instagram}" target="_blank">${result.instagram}</a></p>
-                        ${result.status_ativo === 0 ? `<p class="inactive-label" style="color: red;"><strong>Inativo</strong></p>` : ''} <!-- Texto para inativos -->
+                        ${result.status_ativo === 0 ? `<p class="inactive-label" style="color: var(--status-danger);"><strong>Inativo</strong></p>` : ''} <!-- Texto para inativos -->
                     </div>
                 `).join('');
             };
@@ -101,5 +101,13 @@ function loadFinancialResults() {
 window.loadFinancialResults = loadFinancialResults;
 
 // Chama a função ao carregar a página para garantir que apenas os ativos sejam exibidos inicialmente
-window.addEventListener('load', loadFinancialResults);
+// — só quando a rota atual for "/home" (a aba padrão). Sem essa checagem, isso rodava sempre,
+// mesmo com o usuário em outra aba (ex: /push), sobrescrevendo o conteúdo dela após o "load" da
+// página (que dispara depois do roteador já ter carregado a aba certa) — o botão "Enviar agora"
+// do Push, por exemplo, parecia simplesmente não fazer nada porque na real nem estava mais na tela.
+window.addEventListener('load', () => {
+    if (window.location.pathname === '/home') {
+        loadFinancialResults();
+    }
+});
 

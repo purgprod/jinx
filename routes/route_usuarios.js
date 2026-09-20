@@ -2,7 +2,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { checkAuthenticated } = require('../middleware/auth');
+const { checkIsAdmin } = require('../middleware/auth');
 const UsuariosBuscarController = require('../controllers/usuarios/controller_buscar_usuarios');
 const UsuariosCriarController = require('../controllers/usuarios/controller_criar_usuarios');
 const UsuariosNextUserIdController = require('../controllers/usuarios/controller_nextuserid_usuarios');
@@ -22,8 +22,9 @@ const UsuariosLigaController = require('../controllers/usuarios/controller_liga_
 const UsuariosSinistroController = require('../controllers/usuarios/controller_sinistro_usuario');
 const UsuariosObjetivosController = require('../controllers/usuarios/controller_objetivos_usuarios');
 
-// Todas as rotas de usuários requerem autenticação
-router.use('/api/usuarios', checkAuthenticated);
+// Todas as rotas de usuários são exclusivas do painel admin (criar/editar/
+// resetar senha de QUALQUER usuário) — nunca chamadas pelo app do cliente.
+router.use('/api/usuarios', checkIsAdmin);
 
 // Rota para criar um novo usuário
 router.post('/api/usuarios', UsuariosCriarController.createUser);

@@ -20,4 +20,14 @@ router.get(
     RankingDadosController.getDadosUsuario
 );
 
+// POST /api/v1/ranking/contatos — ranking só dos contatos do celular do usuário (app nativo)
+router.post('/api/v1/ranking/contatos', RankingController.getRankingContatos);
+
+// GET /api/v1/ranking/resumo/:usuario_id — top 3 + ~2 acima/abaixo do usuário (mín. 7)
+router.get(
+    '/api/v1/ranking/resumo/:usuario_id',
+    [param('usuario_id').isInt({ gt: 0 }).withMessage('usuario_id inválido.')],
+    RankingController.getRankingResumo
+);
+
 module.exports = router;

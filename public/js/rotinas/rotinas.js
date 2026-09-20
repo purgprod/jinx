@@ -24,7 +24,7 @@ async function loadRotinasResults() {
 
         // Cria a tabela
         const table = document.createElement('table');
-        table.classList.add('rotinas-table');
+        table.classList.add('rotinas-table', 'table-cards');
 
         // Cria o cabeçalho da tabela
         const thead = document.createElement('thead');
@@ -61,18 +61,18 @@ async function loadRotinasResults() {
                 const formattedDate = new Intl.DateTimeFormat('pt-BR', dateOptions).format(new Date(rotina.ultima_execucao));
 
                 const status = rotina.status_execucao === 'SUCESSO' 
-                    ? '<span style="color: green;">✓ Sucesso</span>' 
+                    ? '<span style="color: var(--status-success);">✓ Sucesso</span>' 
                     : rotina.status_execucao === 'FALHA' 
-                        ? '<span style="color: red;">✗ Falha</span>' 
-                        : '<span style="color: #D9AA1C;">⚠️ Pendente</span>';
+                        ? '<span style="color: var(--status-danger);">✗ Falha</span>' 
+                        : '<span style="color: var(--status-warning);">⚠️ Pendente</span>';
 
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td>${rotina.descricao}</td>
-                    <td>${rotina.hora_agendada}</td>
-                    <td>${formattedDate}</td>
-                    <td>${status}</td>
-                    <td>
+                    <td data-label="Rotina">${rotina.descricao}</td>
+                    <td data-label="Hora Agendada">${rotina.hora_agendada}</td>
+                    <td data-label="Última Execução">${formattedDate}</td>
+                    <td data-label="Status">${status}</td>
+                    <td data-label="">
                         <button onclick="executarRotina(${rotina.id}, '${rotina.descricao}')">
                             Executar
                         </button>

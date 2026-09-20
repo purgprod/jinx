@@ -13,7 +13,7 @@ async function loadSaquesResults() {
     centerPanel.innerHTML = '<h2>Saques Pendentes</h2>';
 
     const table = document.createElement('table');
-    table.classList.add('rotinas-table'); 
+    table.classList.add('rotinas-table', 'table-cards');
     table.innerHTML = `
         <thead>
             <tr>
@@ -63,24 +63,24 @@ async function loadSaquesResults() {
             // Semântica: formattedValue para exibição, rawValue para processamento backend
             const rawValue = saque.valor_saque; 
             const formattedValue = `R$ ${parseFloat(rawValue).toFixed(2).replace('.', ',')}`;
-            const status = `<span style="color: #D9AA1C;">${saque.status_saque}</span>`;
+            const status = `<span style="color: var(--status-warning);">${saque.status_saque}</span>`;
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${saque.id}</td>
-                <td>${formattedDate}</td>
-                <td>${saque.usuario_id}</td>
-                <td>${saque.nome_completo}</td>
-                <td>${saque.email}</td>
-                <td>${formattedValue}</td>
-                <td>${saque.chave_pix}</td>
-                <td>${status}</td>
-                <td>
+                <td data-label="ID">${saque.id}</td>
+                <td data-label="Data da Criação">${formattedDate}</td>
+                <td data-label="Usuario ID">${saque.usuario_id}</td>
+                <td data-label="Nome Completo">${saque.nome_completo}</td>
+                <td data-label="Usuario">${saque.email}</td>
+                <td data-label="Valor do Saque">${formattedValue}</td>
+                <td data-label="Chave Pix">${saque.chave_pix}</td>
+                <td data-label="Status">${status}</td>
+                <td data-label="">
                     <button class="executar-button" onclick="executarSaque(${saque.id}, ${saque.usuario_id}, '${rawValue}')">
                         Executar
                     </button>
                 </td>
-                <td>
+                <td data-label="">
                     <button class="cancelar-button" onclick="cancelarSaque(${saque.id})">
                         Cancelar
                     </button>
@@ -91,7 +91,7 @@ async function loadSaquesResults() {
 
     } catch (error) {
         console.error('Erro ao carregar saques pendentes:', error);
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: red;">Erro ao carregar os saques.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: var(--status-danger);">Erro ao carregar os saques.</td></tr>`;
     }
 }
 

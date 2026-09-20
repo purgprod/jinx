@@ -23,15 +23,20 @@ const ProjecaoLeitura = {
         return parseFloat(rows[0]?.saldo ?? 0);
     },
 
+    // Nome mantido por compatibilidade, mas aqui NÃO filtra por
+    // objetivo_completo: a projeção é "se tivesse seguido o plano desde o
+    // início" (services/projecao_service.js), então precisa do aporte
+    // programado de TODAS as metas — inclusive as já concluídas — senão os
+    // meses cobertos por metas já pagas aparecem com projeção zerada, mesmo
+    // tendo aporte real registrado ali.
     async buscarMetasAtivas(usuarioId) {
         const [rows] = await pool.promise().execute(`
-            SELECT o.data_limite, o.objetivo_investir
+            SELECT o.data_limite, o.objetivo_investir, od.data_criacao
             FROM objetivos o
             INNER JOIN objetivos_descricao od ON o.objetivo_id = od.objetivo_id
             WHERE od.usuario_id = ?
               AND od.status_ativo = 1
               AND o.status_ativo = 1
-              AND o.objetivo_completo = 0
               AND o.data_limite IS NOT NULL
             ORDER BY o.data_limite ASC
         `, [usuarioId]);

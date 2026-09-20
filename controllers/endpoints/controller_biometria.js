@@ -214,6 +214,7 @@ const BiometriaController = {
                 email:         usuario.email,
                 nome_completo: usuario.nome_completo
             };
+            req.session.isStaff = false;
 
             logger.info(`[Biometria] Login biométrico bem-sucedido — usuario_id: ${usuario_id}`);
             return res.status(200).json({

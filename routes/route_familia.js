@@ -6,6 +6,7 @@ const authMiddleware       = require('../middleware/auth');
 const ConvidarController            = require('../controllers/familia/controller_convidar');
 const AceitarConviteController      = require('../controllers/familia/controller_aceitar_convite');
 const ListarTuteladosController     = require('../controllers/familia/controller_listar_tutelados');
+const ListarAcessosLogController     = require('../controllers/familia/controller_listar_acessos_log');
 const TrocarPerfilController        = require('../controllers/familia/controller_trocar_perfil');
 const RetornarPerfilController      = require('../controllers/familia/controller_retornar_perfil');
 const PermissoesBuscarController    = require('../controllers/familia/controller_permissoes_buscar');
@@ -20,12 +21,39 @@ const ConvidarGuardiaoController           = require('../controllers/familia/con
 const AceitarConviteGuardiaoController     = require('../controllers/familia/controller_aceitar_convite_guardiao');
 const RejeitarConviteController            = require('../controllers/familia/controller_rejeitar_convite');
 const RejeitarConviteGuardiaoController    = require('../controllers/familia/controller_rejeitar_convite_guardiao');
+const SaquesAprovacaoController             = require('../controllers/familia/controller_saques_aprovacao');
 
 // Todas as rotas de família requerem autenticação
 router.use('/api/v1/familia/*', authMiddleware.checkAuthenticated);
 
 // GET /api/v1/familia/tutelados — lista os tutelados vinculados ao guardião logado
 router.get('/api/v1/familia/tutelados', ListarTuteladosController.listarTutelados);
+
+// GET /api/v1/familia/acessos-log — tutelado vê o histórico de acessos dos guardiões à própria conta
+router.get('/api/v1/familia/acessos-log', ListarAcessosLogController.listarAcessosLog);
+
+// GET /api/v1/familia/saques-aprovacao-pendentes — guardião lista solicitações de saque à espera de decisão
+router.get('/api/v1/familia/saques-aprovacao-pendentes', SaquesAprovacaoController.listarPendentes);
+
+// GET /api/v1/familia/minhas-solicitacoes-saque — tutelado acompanha o status das próprias solicitações de saque
+router.get('/api/v1/familia/minhas-solicitacoes-saque', SaquesAprovacaoController.listarProprias);
+
+// POST /api/v1/familia/saques-aprovacao/:id/aprovar — guardião aprova uma solicitação de saque
+router.post(
+    '/api/v1/familia/saques-aprovacao/:id/aprovar',
+    [param('id').isInt({ gt: 0 }).withMessage('ID inválido.')],
+    SaquesAprovacaoController.aprovar
+);
+
+// POST /api/v1/familia/saques-aprovacao/:id/rejeitar — guardião rejeita uma solicitação de saque
+router.post(
+    '/api/v1/familia/saques-aprovacao/:id/rejeitar',
+    [
+        param('id').isInt({ gt: 0 }).withMessage('ID inválido.'),
+        body('motivo').optional().isString().withMessage('motivo deve ser um texto válido.'),
+    ],
+    SaquesAprovacaoController.rejeitar
+);
 
 // GET /api/v1/familia/convites-pendentes — guardião lista convites que enviou a tutelados
 router.get('/api/v1/familia/convites-pendentes', ConvitesPendentesController.listarConvitesPendentes);
@@ -93,7 +121,9 @@ router.put(
     [
         param('tutelado_id').isInt({ gt: 0 }).withMessage('ID inválido.'),
         body('pode_sacar').optional().isBoolean().withMessage('pode_sacar deve ser booleano.'),
+        body('exige_aprovacao_saque').optional().isBoolean().withMessage('exige_aprovacao_saque deve ser booleano.'),
         body('pode_depositar').optional().isBoolean().withMessage('pode_depositar deve ser booleano.'),
+        body('pode_criar_objetivos').optional().isBoolean().withMessage('pode_criar_objetivos deve ser booleano.'),
 body('pode_alterar_perfil').optional().isBoolean().withMessage('pode_alterar_perfil deve ser booleano.'),
         body('pode_alterar_pix').optional().isBoolean().withMessage('pode_alterar_pix deve ser booleano.'),
         body('chaves_pix_autorizadas').optional().isArray().withMessage('chaves_pix_autorizadas deve ser um array.'),

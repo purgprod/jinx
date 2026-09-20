@@ -11,20 +11,31 @@ const MetasVencidasUsuarioController = {
         }
 
         try {
-            const metas = await MetasVencidasUsuario.buscarPorUsuario(usuarioId);
+            const rows = await MetasVencidasUsuario.buscarPorUsuario(usuarioId);
 
+            if (rows.length > 0) {
+                return res.json({
+                    usuario_id: usuarioId,
+                    total:      rows.length,
+                    metas:      rows.map(m => ({
+                        objetivo_nome: m.objetivo_nome,
+                        meta_numero:   m.meta_numero,
+                        valor_meta:    parseFloat(m.valor_meta),
+                        valor_alocado: parseFloat(m.valor_alocado),
+                        percentual:    parseFloat((m.valor_alocado / m.valor_meta * 100).toFixed(1)),
+                        data_limite:   m.data_limite,
+                        dias_atraso:   m.dias_atraso,
+                    })),
+                });
+            }
+
+            // Query retornou vazio — pode ter ocorrido de a meta ser concluída após
+            // a notificação ser criada. Recorre ao payload da notificação pendente.
+            const payloadMetas = await MetasVencidasUsuario.buscarPayloadNotificacaoPendente(usuarioId);
             return res.json({
                 usuario_id: usuarioId,
-                total:      metas.length,
-                metas:      metas.map(m => ({
-                    objetivo_nome: m.objetivo_nome,
-                    meta_numero:   m.meta_numero,
-                    valor_meta:    parseFloat(m.valor_meta),
-                    valor_alocado: parseFloat(m.valor_alocado),
-                    percentual:    parseFloat((m.valor_alocado / m.valor_meta * 100).toFixed(1)),
-                    data_limite:   m.data_limite,
-                    dias_atraso:   m.dias_atraso,
-                })),
+                total:      payloadMetas ? payloadMetas.length : 0,
+                metas:      payloadMetas ?? [],
             });
 
         } catch (err) {

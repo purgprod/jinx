@@ -312,8 +312,8 @@ function renderizarGraficoPagamentoEmblemasHistóricos(dadosEmblemasHistorico) {
     const ctx = canvas.getContext('2d');
     let emblemasPagamentoHistoricosChart;
 
-    const labels = dadosEmblemasHistorico.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dadosEmblemasHistorico.map(d => parseFloat(d.pagamento_emblemas));
+    // Pagamento diário é um fluxo — o valor do mês é a soma dos dias
+    const { labels, valores } = PurgMonthly.agrupar(dadosEmblemasHistorico, 'data_criacao', 'pagamento_emblemas', 'soma');
 
     console.log('Labels:', labels);
     console.log('Valores:', valores);
@@ -354,7 +354,7 @@ function renderizarGraficoPagamentoEmblemasHistóricos(dadosEmblemasHistorico) {
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }
@@ -382,8 +382,8 @@ function renderizarGraficoEmblemasHistoricos(dadosEmblemasHistoricos) {
     const ctx = canvas.getContext('2d');
     let emblemasTotalHistoricosChart;
 
-    const labels = dadosEmblemasHistoricos.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dadosEmblemasHistoricos.map(d => parseFloat(d.emblemas_dia));
+    // Mesma fonte/tratamento do gráfico "Emblemas pagos por mês" do Dashboard
+    const { labels, valores } = PurgMonthly.agrupar(dadosEmblemasHistoricos, 'data_criacao', 'emblemas_dia', 'soma');
 
     console.log('Labels:', labels);
     console.log('Valores:', valores);
@@ -397,7 +397,7 @@ function renderizarGraficoEmblemasHistoricos(dadosEmblemasHistoricos) {
         data: {
             labels: labels,
             datasets: [{
-                label: 'Total de Emblemas por dia (R$)',
+                label: 'Total de Emblemas por mês (R$)',
                 data: valores,
                 borderColor: 'rgba(160, 212, 124, 1)',
                 borderWidth: 2,
@@ -424,7 +424,7 @@ function renderizarGraficoEmblemasHistoricos(dadosEmblemasHistoricos) {
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }

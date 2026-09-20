@@ -1,14 +1,40 @@
 const { validationResult } = require('express-validator');
 const RelacionamentosModel = require('../../models/familia/model_relacionamentos');
 const PermissoesModel      = require('../../models/familia/model_permissoes');
-const logger               = require('../../logger');
+const EventosModel         = require('../../models/eventos/model_eventos');
+const logger                = require('../../logger');
 
 const CAMPOS_BOOLEANOS = [
-    'pode_sacar', 'pode_depositar',
+    'pode_sacar', 'exige_aprovacao_saque', 'pode_depositar', 'pode_criar_objetivos',
     'pode_alterar_perfil', 'pode_alterar_pix',
 ];
 
 const CHAVES_PIX_VALIDAS = ['pix_cpf', 'pix_celular', 'pix_email', 'pix_chave'];
+
+async function notificarMudancaPermissoes(guardiaoId, tuteladoId, nomeGuardiao) {
+    try {
+        await EventosModel.criar({
+            tipo:       'informativo',
+            titulo:     'Permissões atualizadas',
+            mensagem:   `${nomeGuardiao} atualizou suas permissões de acesso à conta.`,
+            usuario_id: tuteladoId,
+        });
+
+        // Avisa também qualquer outro responsável vinculado (coordenação entre guardiões)
+        const guardioes = await RelacionamentosModel.listarGuardioesPorTutelado(tuteladoId);
+        for (const g of guardioes) {
+            if (g.id === guardiaoId) continue;
+            await EventosModel.criar({
+                tipo:       'informativo',
+                titulo:     'Permissões do dependente atualizadas',
+                mensagem:   `${nomeGuardiao} atualizou as permissões de um dependente que vocês compartilham.`,
+                usuario_id: g.id,
+            });
+        }
+    } catch (err) {
+        logger.error(`Erro ao notificar mudança de permissões (tutelado ${tuteladoId}): ${err.message}`);
+    }
+}
 
 async function atualizarPermissoes(req, res) {
     const errors = validationResult(req);
@@ -55,6 +81,9 @@ async function atualizarPermissoes(req, res) {
         await PermissoesModel.atualizar(tuteladoId, campos);
 
         logger.info(`Guardião ${guardiaoId} atualizou permissões do tutelado ${tuteladoId}`);
+
+        await notificarMudancaPermissoes(guardiaoId, tuteladoId, req.session.user.nome_completo || 'Seu responsável');
+
         return res.status(200).json({ success: true, message: 'Permissões atualizadas com sucesso.' });
 
     } catch (err) {

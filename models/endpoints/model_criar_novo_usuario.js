@@ -44,14 +44,16 @@ exports.findByCpf = async (cpf) => {
 };
 
 exports.createUser = async ({ nome_completo, nome_da_mae, data_nascimento, genero, cpf, celular, email, hashedPassword,
-                               termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma }, conn = null) => {
+                               termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma,
+                               cep, logradouro, numero_da_rua, bairro, cidade, estado }, conn = null) => {
     const codigo_indicacao = crypto.randomBytes(4).toString('hex');
     const query = `
-        INSERT INTO users (nome_completo, nome_da_mae, data_nascimento, genero, cpf, celular, email, password, termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma, codigo_indicacao)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (nome_completo, nome_da_mae, data_nascimento, genero, cpf, celular, email, password, termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma, codigo_indicacao, cep, logradouro, numero_da_rua, bairro, cidade, estado)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const params = [nome_completo, nome_da_mae, data_nascimento, genero, cpf, celular, email, hashedPassword,
-                    termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma, codigo_indicacao];
+                    termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma, codigo_indicacao,
+                    cep ?? null, logradouro ?? null, numero_da_rua ?? null, bairro ?? null, cidade ?? null, estado ?? null];
     try {
         const [result] = conn
             ? await conn.execute(query, params)

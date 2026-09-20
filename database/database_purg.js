@@ -2,11 +2,11 @@ const mysql = require('mysql2');
 const logger = require('../logger');
 
 const pool = mysql.createPool({
-    host:'localhost', // IP do servidor MySQL
-    user: 'admin',         // Nome de usuário do MySQL
-    password: '178027WaPurg', // Senha do MySQL
-    database: 'purg',  // Nome do banco de dados
-    port: 3306,            // Porta padrão do MySQL
+    host: process.env.DB_HOST || 'localhost', // IP do servidor MySQL
+    user: process.env.DB_USER,         // Nome de usuário do MySQL
+    password: process.env.DB_PASSWORD, // Senha do MySQL
+    database: process.env.DB_NAME || 'purg',  // Nome do banco de dados
+    port: process.env.DB_PORT || 3306,            // Porta padrão do MySQL
     waitForConnections: true,
     connectionLimit: 50,   // Número máximo de conexões no pool
     queueLimit: 0          // Número máximo de consultas na fila (0 = ilimitado)

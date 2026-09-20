@@ -181,6 +181,7 @@ function validarWebhook(tokenRecebido) {
 }
 
 module.exports = {
+    getEfi,
     criarCobrancaPix,
     enviarPix,
     devolverPix,

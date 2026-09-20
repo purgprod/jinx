@@ -97,6 +97,29 @@ const MetasEscrita = {
     },
 
     /**
+     * Cancela (soft-delete) uma única meta, zerando o saldo alocado nela.
+     * Usado na diluição de meta vencida (o saldo é realocado pelo service).
+     */
+    async cancelarMeta(metaId, conn) {
+        return execute(
+            'UPDATE objetivos SET status_ativo = 0, saldo_alocado = 0 WHERE id = ?',
+            [metaId],
+            conn
+        );
+    },
+
+    /**
+     * Atualiza o valor a investir e os pontos de uma meta existente.
+     */
+    async atualizarInvestirEPontos(metaId, valorInvestir, pontos, conn) {
+        return execute(
+            'UPDATE objetivos SET objetivo_investir = ?, objetivo_pontos = ? WHERE id = ?',
+            [valorInvestir, pontos, metaId],
+            conn
+        );
+    },
+
+    /**
      * Zera o saldo_alocado e reabre todas as metas ativas de um objetivo.
      * Usado na trava_inicial.
      */

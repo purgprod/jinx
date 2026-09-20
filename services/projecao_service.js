@@ -1,16 +1,22 @@
 // services/projecao_service.js
-// Simula a evolução do patrimônio e do rendimento mensal do usuário mês a mês,
-// desde hoje até a data_limite da última meta ativa.
+// Gera duas projeções mês a mês pro usuário, as duas como uma simulação
+// HIPOTÉTICA "se tivesse seguido o plano à risca desde o início" — começam no
+// mês de criação do primeiro objetivo ativo (não em "hoje"), do zero (sem
+// olhar carteira/saldo reais), só com os aportes programados. Isso é o que dá
+// pra comparar ponto a ponto com o realizado desde o início; não é "o que vai
+// acontecer dado o estado real de hoje".
 //
-// Modelo de simulação:
-//   A cada mês:
+//   patrimonio: soma acumulada só dos APORTES (objetivo_investir de cada
+//   objetivo ativo, somado no mês da sua data_limite) — sem rendimento nenhum.
+//
+//   rendimento: simulação mês a mês de compra de Pins com os aportes
+//   programados, começando do zero. A cada mês:
 //     1. Tokens que vencem naquele mês retornam o valor (qtd × R$0,01) como saldo.
 //     2. Rendimento do mês = SUM(quantidade × rendimento_token × 30) dos pins vigentes.
-//     3. Aporte do mês = soma dos objetivo_investir das metas com data_limite naquele mês.
+//     3. Aporte do mês = soma dos objetivo_investir dos objetivos com data_limite naquele mês.
 //     4. Capital disponível = rendimento + aporte + saldo_residual + retorno_vencimentos.
 //     5. Novos pins comprados (50% EMB, 50% empresa) com rendimento médio atual.
-//     6. Patrimônio = total_pins × R$0,01 + saldo_residual.
-//     7. Rendimento_mensal = SUM(quantidade × rendimento_token × 30) pós-compra.
+//     6. Rendimento_mensal = SUM(quantidade × rendimento_token × 30) pós-compra.
 
 'use strict';
 
@@ -27,54 +33,72 @@ function mesLabel(d) {
     return `${MESES_PT[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+function inicioMes(d) {
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+}
+
 /**
- * Gera a projeção de patrimônio e rendimento mensal para o usuário.
- *
- * @param {number} usuarioId
- * @returns {{ patrimonio: Array, rendimento: Array }}
- *   patrimonio: [{mes, label, valor}]
- *   rendimento: [{mes, label, valor}]
+ * Patrimônio projetado = aportes programados acumulados, mês a mês, desde a
+ * criação do primeiro objetivo ativo até a data_limite do último. Sem
+ * rendimento — é só "quanto eu disse que ia colocar, até quando".
  */
-async function gerarProjecao(usuarioId) {
-    const [holdings, saldo, metas, rendMedioEmb, rendMedioEmpresa] = await Promise.all([
-        ProjecaoLeitura.buscarHoldings(usuarioId),
-        ProjecaoLeitura.buscarSaldo(usuarioId),
-        ProjecaoLeitura.buscarMetasAtivas(usuarioId),
-        ProjecaoLeitura.buscarRendimentoMedioEmb(),
-        ProjecaoLeitura.buscarRendimentoMedioEmpresa(),
-    ]);
-
-    if (!metas.length) {
-        return { patrimonio: [], rendimento: [] };
-    }
-
-    // Mapa mês → total de aportes: { 'YYYY-MM': valor }
-    const mapaAportes = {};
+function gerarProjecaoPatrimonio(objetivos) {
+    let dataInicio = null;
     let dataFim = null;
+    const mapaAportes = {};
 
-    for (const meta of metas) {
-        const d = new Date(meta.data_limite);
-        const key = mesCod(d);
-        mapaAportes[key] = (mapaAportes[key] || 0) + parseFloat(meta.objetivo_investir);
-        if (!dataFim || d > dataFim) dataFim = d;
+    for (const obj of objetivos) {
+        const dCriacao = inicioMes(new Date(obj.data_criacao));
+        const dLimite = inicioMes(new Date(obj.data_limite));
+        if (!dataInicio || dCriacao < dataInicio) dataInicio = dCriacao;
+        if (!dataFim || dLimite > dataFim) dataFim = dLimite;
+
+        const key = mesCod(dLimite);
+        mapaAportes[key] = (mapaAportes[key] || 0) + parseFloat(obj.objetivo_investir);
     }
 
-    // Estado da simulação: grupos de pins { quantidade, rendimentoToken, ano/mes de vencimento ou null }
-    const pinGroups = holdings.map(h => ({
-        quantidade: h.quantidade_tokens,
-        rendimentoToken: parseFloat(h.rendimento_token),
-        anoVenc: h.vencimento ? new Date(h.vencimento).getFullYear() : null,
-        mesVenc: h.vencimento ? new Date(h.vencimento).getMonth()   : null,
-    }));
+    const pontos = [];
+    let acumulado = 0;
+    let cursor = dataInicio;
 
-    let saldoResidual = saldo;
+    while (cursor <= dataFim) {
+        const mesKey = mesCod(cursor);
+        acumulado += mapaAportes[mesKey] || 0;
+        pontos.push({ mes: mesKey, label: mesLabel(cursor), valor: parseFloat(acumulado.toFixed(2)) });
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+    }
 
-    const patrimonioPontos = [];
-    const rendimentoPontos = [];
+    return pontos;
+}
 
-    const hoje = new Date();
-    let cursor = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-    const fim   = new Date(dataFim.getFullYear(), dataFim.getMonth(), 1);
+/**
+ * Rendimento mensal projetado — simulação hipotética de compra de Pins
+ * partindo do zero (sem carteira real), desde o mês de criação do primeiro
+ * objetivo ativo até a data_limite do último, usando só os aportes
+ * programados. Não há tokens com vencimento real nessa simulação (tudo é
+ * comprado dentro dela mesma), então o bloco de "vencimento" nunca dispara —
+ * mantido pra ficar simétrico com a mecânica real de compra de Pins.
+ */
+function gerarProjecaoRendimento(objetivos, rendMedioEmb, rendMedioEmpresa) {
+    const mapaAportes = {};
+    let dataInicio = null;
+    let dataFim = null;
+    for (const obj of objetivos) {
+        const dCriacao = inicioMes(new Date(obj.data_criacao));
+        const dLimite = new Date(obj.data_limite);
+        if (!dataInicio || dCriacao < dataInicio) dataInicio = dCriacao;
+        if (!dataFim || dLimite > dataFim) dataFim = dLimite;
+
+        const key = mesCod(dLimite);
+        mapaAportes[key] = (mapaAportes[key] || 0) + parseFloat(obj.objetivo_investir);
+    }
+
+    const pinGroups = [];
+    let saldoResidual = 0;
+    const pontos = [];
+
+    let cursor = dataInicio;
+    const fim = inicioMes(dataFim);
 
     while (cursor <= fim) {
         const mesKey = mesCod(cursor);
@@ -82,7 +106,6 @@ async function gerarProjecao(usuarioId) {
         const cAno   = cursor.getFullYear();
         const cMes   = cursor.getMonth();
 
-        // 1. Tokens que vencem neste mês: retornam o valor como saldo e saem da carteira
         let saldoDeVencimentos = 0;
         for (const g of pinGroups) {
             if (g.anoVenc === cAno && g.mesVenc === cMes) {
@@ -91,16 +114,10 @@ async function gerarProjecao(usuarioId) {
             }
         }
 
-        // 2. Rendimento mensal dos pins vigentes (antes das novas compras)
         const rendimentoMes = pinGroups.reduce((s, g) => s + g.quantidade * g.rendimentoToken * 30, 0);
-
-        // 3. Aporte das metas deste mês
         const aporteMes = mapaAportes[mesKey] || 0;
-
-        // 4. Capital disponível
         const capital = rendimentoMes + aporteMes + saldoResidual + saldoDeVencimentos;
 
-        // 5. Comprar novos pins: 50% EMB, 50% empresa
         const totalNovos   = Math.floor(capital / TOKEN_PRICE);
         const novosEmb     = Math.floor(totalNovos * 0.5);
         const novosEmpresa = totalNovos - novosEmb;
@@ -113,18 +130,38 @@ async function gerarProjecao(usuarioId) {
             pinGroups.push({ quantidade: novosEmpresa, rendimentoToken: rendMedioEmpresa, anoVenc: null, mesVenc: null });
         }
 
-        // 6. Patrimônio e rendimento pós-compra
-        const totalPins       = pinGroups.reduce((s, g) => s + g.quantidade, 0);
-        const patrimonio      = totalPins * TOKEN_PRICE + saldoResidual;
         const rendimentoFinal = pinGroups.reduce((s, g) => s + g.quantidade * g.rendimentoToken * 30, 0);
-
-        patrimonioPontos.push({ mes: mesKey, label, valor: parseFloat(patrimonio.toFixed(2)) });
-        rendimentoPontos.push({ mes: mesKey, label, valor: parseFloat(rendimentoFinal.toFixed(8)) });
+        pontos.push({ mes: mesKey, label, valor: parseFloat(rendimentoFinal.toFixed(8)) });
 
         cursor = new Date(cAno, cMes + 1, 1);
     }
 
-    return { patrimonio: patrimonioPontos, rendimento: rendimentoPontos };
+    return pontos;
+}
+
+/**
+ * Gera a projeção de patrimônio e rendimento mensal para o usuário.
+ *
+ * @param {number} usuarioId
+ * @returns {{ patrimonio: Array, rendimento: Array }}
+ *   patrimonio: [{mes, label, valor}]
+ *   rendimento: [{mes, label, valor}]
+ */
+async function gerarProjecao(usuarioId) {
+    const [objetivos, rendMedioEmb, rendMedioEmpresa] = await Promise.all([
+        ProjecaoLeitura.buscarMetasAtivas(usuarioId),
+        ProjecaoLeitura.buscarRendimentoMedioEmb(),
+        ProjecaoLeitura.buscarRendimentoMedioEmpresa(),
+    ]);
+
+    if (!objetivos.length) {
+        return { patrimonio: [], rendimento: [] };
+    }
+
+    const patrimonio = gerarProjecaoPatrimonio(objetivos);
+    const rendimento = gerarProjecaoRendimento(objetivos, rendMedioEmb, rendMedioEmpresa);
+
+    return { patrimonio, rendimento };
 }
 
 module.exports = { gerarProjecao };

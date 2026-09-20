@@ -144,7 +144,7 @@ function createCardsHTML(users) {
             <p><strong>Celular:</strong> ${user.celular || '—'}</p>
             <p><strong>Criado em:</strong> ${dataCriacao}</p>
             <p><strong>Assinatura:</strong> ${user.assinatura}</p>
-            ${user.status_ativo === 0 ? `<p class="inactive-label" style="color: red;"><strong>Inativo</strong></p>` : ''}
+            ${user.status_ativo === 0 ? `<p class="inactive-label" style="color: var(--status-danger);"><strong>Inativo</strong></p>` : ''}
         </div>
     `}).join('');
 }
@@ -172,8 +172,14 @@ function loadCreateUserForm() {
     document.body.appendChild(script);
 }
 
-// Adiciona  evento para carregar a busca e criação de usuários ao carregar a página
-document.addEventListener("DOMContentLoaded", loadUserResults);
+// Só carrega automaticamente se a rota atual for /usuarios — sem essa checagem,
+// isso rodava sempre (mesmo com o usuário em outra aba) e sobrescrevia o
+// conteúdo dela depois que o roteador (script.js) já tinha carregado a aba certa.
+document.addEventListener("DOMContentLoaded", () => {
+    if (window.location.pathname === '/usuarios') {
+        loadUserResults();
+    }
+});
 
 // Torna a função acessível no escopo global
 window.showUserCards = showUserCards;

@@ -1,5 +1,7 @@
+const PixAutomaticoService = require('../../services/pix_automatico_service');
 const MetaVencidaModel = require('../../models/webhook/model_meta_vencida');
 const NotificacoesModel = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate } = require('../../services/push_service');
 const logger = require('../../logger');
 
 const NamiMetaVencidaController = {
@@ -8,7 +10,7 @@ const NamiMetaVencidaController = {
             const rows = await MetaVencidaModel.buscarMetasVencidas();
 
             if (rows.length === 0) {
-                return res.json({ enfileirados: 0, ignorados: 0, mensagem: 'Nenhuma meta vencida há mais de 10 dias.' });
+                return res.json({ enfileirados: 0, mensagem: 'Nenhuma meta vencida encontrada.' });
             }
 
             const porUsuario = new Map();
@@ -27,21 +29,23 @@ const NamiMetaVencidaController = {
                 });
             }
 
+            // Sem checagem de "já notificado" — este endpoint é chamado pelo
+            // cron só nos dias 10 e 25 de cada mês (ver cron.js), então cada
+            // execução já É o ciclo de repetição desejado: quem continua com
+            // meta vencida recebe de novo, todo dia 10 e 25, até resolver.
+            // O histórico de avisos dentro do app (push_notificacoes) não
+            // acumula popup repetido — cada notificar() novo já marca a
+            // anterior do mesmo tipo como vista automaticamente.
             let enfileirados = 0;
-            let ignorados = 0;
 
             for (const usuario of porUsuario.values()) {
-                const jaNotificado = await MetaVencidaModel.jaFoiNotificado(usuario.usuario_id);
-                if (jaNotificado) {
-                    ignorados++;
-                    continue;
-                }
                 await NotificacoesModel.criar(usuario.usuario_id, 'meta_vencida', { metas: usuario.metas });
+                await enviarPushTemplate('meta_vencida', { quantidade: usuario.metas.length, dica: PixAutomaticoService.dicaPixAutomatico(usuario.metas) }, { usuario_id: usuario.usuario_id });
                 enfileirados++;
             }
 
-            logger.info(`[Nami] Metas vencidas: ${enfileirados} enfileirados, ${ignorados} já notificados nos últimos 30 dias.`);
-            res.json({ enfileirados, ignorados });
+            logger.info(`[Nami] Metas vencidas: ${enfileirados} notificado(s).`);
+            res.json({ enfileirados });
 
         } catch (error) {
             logger.error('[Nami] Erro ao verificar metas vencidas:', error);

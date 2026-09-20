@@ -25,21 +25,15 @@ class PinsUsuarioController {
         try {
             const dadosPinsUsuario = await PinsUsuarioModel.getPinsUsuario(usuario_id);
 
-            // 2. Verificação de conteúdo (Duck Typing/Length check)
-            // Como o Model agora retorna [], verificamos se há itens na lista.
-            if (dadosPinsUsuario && dadosPinsUsuario.length > 0) {
-                // Status 200: OK - Sucesso com corpo de resposta.
-                return res.status(200).json({
-                    status: 'success',
-                    results: dadosPinsUsuario.length,
-                    data: dadosPinsUsuario
-                });
-            }
-
-            // Status 404: Not Found - O recurso (coleção de pins) não existe para este ID.
-            return res.status(404).json({ 
-                status: 'fail',
-                message: `Nenhum pin encontrado para o usuário com ID ${usuario_id}.` 
+            // Lista vazia é um resultado válido (usuário sem nenhum investimento
+            // ainda, ex.: conta nova) — não é um erro, então sempre 200. Antes
+            // isso voltava 404, e o frontend tratava qualquer !response.ok como
+            // erro de verdade, gerando um erro toda vez que alguém sem pins
+            // ainda abria a tela de Patrimônio.
+            return res.status(200).json({
+                status: 'success',
+                results: dadosPinsUsuario.length,
+                data: dadosPinsUsuario
             });
 
         } catch (error) {

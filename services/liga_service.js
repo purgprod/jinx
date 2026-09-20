@@ -29,7 +29,7 @@ async function sincronizarLigaUsuario(usuarioId) {
         return null;
     }
 
-    let nomeLiga = 'Cobre I';
+    let nomeLiga = 'Bronze I';
     if (userRows[0].assinatura !== 'Poppy Basic') {
         for (const liga of ligasOrdenadas) {
             if (pontos >= liga.valorMinimo) {

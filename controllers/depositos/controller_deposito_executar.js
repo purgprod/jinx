@@ -10,7 +10,8 @@ const { withTransaction } = require('../../database/transaction');
 
 // Engine de Objetivos
 const { alocarSaldoEntreObjetivos } = require('../../services/objetivos_service');
-const NotificacoesModel = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate, enviarPushDepositoConfirmado } = require('../../services/push_service');
+const { formatarValorReais } = require('../../services/formatacao_service');
 
 const SCALE = 8;
 const TEN_POW = 10n ** BigInt(SCALE);
@@ -61,6 +62,7 @@ const ExecutarDepositoController = {
             const novoSaldoStr = bigIntToDecimalString(novoSaldoBig);
 
             let registroResult;
+            const eventosMeta = [];
             await withTransaction(async (conn) => {
                 await AtualizarCarteiraModel.updateCarteira(novoSaldoStr, id, conn);
 
@@ -72,7 +74,7 @@ const ExecutarDepositoController = {
                 }
 
                 // 4. Alocar saldo nos objetivos do usuário
-                await alocarSaldoEntreObjetivos(conn, parseInt(id, 10), amount);
+                await alocarSaldoEntreObjetivos(conn, parseInt(id, 10), amount, eventosMeta);
 
                 // 5. Promover para Poppy Pro no primeiro aporte
                 await UpdateAssinaturaClienteModel.promoverParaPro(id, conn);
@@ -82,9 +84,9 @@ const ExecutarDepositoController = {
 
             setImmediate(async () => {
                 try {
-                    await NotificacoesModel.criar(parseInt(id, 10), 'deposito_confirmado', { valor: amount });
+                    await enviarPushDepositoConfirmado(parseInt(id, 10), formatarValorReais(amount), eventosMeta);
                 } catch (err) {
-                    logger.error('[Nami] Falha ao enfileirar notificação de depósito', { userId: id, erro: err.message });
+                    logger.error('[Push] Falha ao enviar notificação de depósito', { userId: id, erro: err.message });
                 }
             });
 

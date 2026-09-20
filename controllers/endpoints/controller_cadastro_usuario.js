@@ -8,6 +8,7 @@ const ConvitesModel        = require('../../models/familia/model_convites');
 const ConvitesGuardiaoModel = require('../../models/familia/model_convites_guardiao');
 const { withTransaction }  = require('../../database/transaction');
 const NotificacoesModel    = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate } = require('../../services/push_service');
 const logger          = require('../../logger');
 
 async function cadastrarUsuario(req, res) {
@@ -17,7 +18,8 @@ async function cadastrarUsuario(req, res) {
     }
 
     const { nome_completo, nome_da_mae, data_nascimento, genero, cpf, celular, email, password,
-            termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma, codigo_ref } = req.body;
+            termos_de_uso, termos_de_privacidade, termos_de_riscos_da_plataforma, codigo_ref,
+            cep, logradouro, numero_da_rua, bairro, cidade, estado } = req.body;
 
     try {
         const emailExistente = await cadastroModel.findByEmail(email.trim().toLowerCase());
@@ -46,6 +48,12 @@ async function cadastrarUsuario(req, res) {
                 termos_de_uso,
                 termos_de_privacidade,
                 termos_de_riscos_da_plataforma,
+                cep,
+                logradouro,
+                numero_da_rua,
+                bairro,
+                cidade,
+                estado,
             }, conn);
 
             await cadastroModel.createCarteira(novoId, conn);
@@ -89,6 +97,9 @@ async function cadastrarUsuario(req, res) {
                     celular,
                     email:      email.trim().toLowerCase(),
                 });
+                const primeiroNome = nome_completo.trim().split(' ')[0];
+                const apelidoFormatado = primeiroNome.charAt(0).toUpperCase() + primeiroNome.slice(1).toLowerCase();
+                await enviarPushTemplate('novo_usuario', { apelido: apelidoFormatado }, { usuario_id: novoId });
             } catch (err) {
                 logger.error(`[Nami] Erro ao criar notificação novo_usuario usuario_id=${novoId}:`, err);
             }

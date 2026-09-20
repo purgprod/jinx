@@ -17,6 +17,26 @@ const dateFormatter = new Intl.DateTimeFormat('en-US', {
     hour12: false
 });
 
+// JSON.stringify lança em estruturas circulares (comum em erros do axios, que
+// carregam req/res do Node se propagados como `meta`) — isso já derrubou o
+// processo inteiro por vir de dentro do pipeline síncrono do winston, sem
+// nenhum try/catch no meio do caminho para pegar. Nenhuma chamada de log deve
+// ter esse poder, então a serialização abaixo nunca lança.
+function safeStringify(obj) {
+    const seen = new WeakSet();
+    try {
+        return JSON.stringify(obj, (key, value) => {
+            if (typeof value === 'object' && value !== null) {
+                if (seen.has(value)) return '[Circular]';
+                seen.add(value);
+            }
+            return value;
+        });
+    } catch (err) {
+        return `[Não foi possível serializar meta: ${err.message}]`;
+    }
+}
+
 const logFormat = winston.format.combine(
     winston.format.timestamp(),
     winston.format.errors({ stack: true }),
@@ -31,7 +51,7 @@ const logFormat = winston.format.combine(
 
         const metaKeys = Object.keys(meta).filter(k => k !== 'service');
         if (metaKeys.length > 0) {
-            log += ` | ${JSON.stringify(meta)}`;
+            log += ` | ${safeStringify(meta)}`;
         }
 
         return log;

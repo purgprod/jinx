@@ -1,12 +1,6 @@
 const ACESSO_COMPLETO = ['AA', 'AR1', 'AR2', 'A1', 'A2', 'A3', 'BBR1', 'BBR2', 'BB', 'B1', 'B2', 'B3', 'BR1', 'BR2', 'B4', 'B5', 'B6', 'CR1', 'CR2', 'C1', 'C2', 'C3', 'EMB'];
 
 const ligaAcessoInvestimentos = [
-    // --- Cobre ---
-    { nomeLiga: 'Cobre I',   acessoInvestimentos: ACESSO_COMPLETO },
-    { nomeLiga: 'Cobre II',  acessoInvestimentos: ACESSO_COMPLETO },
-    { nomeLiga: 'Cobre III', acessoInvestimentos: ACESSO_COMPLETO },
-    { nomeLiga: 'Cobre IV',  acessoInvestimentos: ACESSO_COMPLETO },
-    { nomeLiga: 'Cobre V',   acessoInvestimentos: ACESSO_COMPLETO },
     // --- Bronze ---
     { nomeLiga: 'Bronze I',   acessoInvestimentos: ACESSO_COMPLETO },
     { nomeLiga: 'Bronze II',  acessoInvestimentos: ACESSO_COMPLETO },
@@ -25,6 +19,12 @@ const ligaAcessoInvestimentos = [
     { nomeLiga: 'Ouro III', acessoInvestimentos: ACESSO_COMPLETO },
     { nomeLiga: 'Ouro IV',  acessoInvestimentos: ACESSO_COMPLETO },
     { nomeLiga: 'Ouro V',   acessoInvestimentos: ACESSO_COMPLETO },
+    // --- Obsidiana ---
+    { nomeLiga: 'Obsidiana I',   acessoInvestimentos: ACESSO_COMPLETO },
+    { nomeLiga: 'Obsidiana II',  acessoInvestimentos: ACESSO_COMPLETO },
+    { nomeLiga: 'Obsidiana III', acessoInvestimentos: ACESSO_COMPLETO },
+    { nomeLiga: 'Obsidiana IV',  acessoInvestimentos: ACESSO_COMPLETO },
+    { nomeLiga: 'Obsidiana V',   acessoInvestimentos: ACESSO_COMPLETO },
     // --- Platina ---
     { nomeLiga: 'Platina I',   acessoInvestimentos: ACESSO_COMPLETO },
     { nomeLiga: 'Platina II',  acessoInvestimentos: ACESSO_COMPLETO },

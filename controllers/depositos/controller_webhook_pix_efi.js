@@ -49,6 +49,8 @@ const { processarUsuario } = require('../../services/compra_pins_usuario_service
 
 // --- Nami ---
 const NotificacoesModel = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate, enviarPushDepositoConfirmado } = require('../../services/push_service');
+const { formatarValorReais } = require('../../services/formatacao_service');
 
 // --- Lulu ---
 const LuluTaxaInserirModel  = require('../../models/lulu/model_lulu_taxa_inserir');
@@ -143,13 +145,14 @@ async function processarPixRecebido(pix) {
         decimalToBigInt(String(carteiraRows[0].saldo ?? '0')) + decimalToBigInt(String(valor))
     );
 
+    const eventosMeta = [];
     await withTransaction(async (conn) => {
         await AtualizarCarteiraModel.updateCarteira(novoSaldo, deposito.usuario_id, conn);
         const resultado = await SolicitacaoExecutarDepositoModel.executarSolicitacao(deposito.id, conn);
         if (resultado.affectedRows === 0) {
             throw new Error(`Depósito txid=${txid} não estava em 'Processando' — possível reprocessamento duplicado`);
         }
-        await alocarSaldoEntreObjetivos(conn, deposito.usuario_id, valor);
+        await alocarSaldoEntreObjetivos(conn, deposito.usuario_id, valor, eventosMeta);
         await UpdateAssinaturaClienteModel.promoverParaPro(deposito.usuario_id, conn);
     });
 
@@ -157,9 +160,9 @@ async function processarPixRecebido(pix) {
 
     setImmediate(async () => {
         try {
-            await NotificacoesModel.criar(deposito.usuario_id, 'deposito_confirmado', { valor });
+            await enviarPushDepositoConfirmado(deposito.usuario_id, formatarValorReais(valor), eventosMeta);
         } catch (err) {
-            logger.error('[Nami] Falha ao enfileirar notificação de depósito', { userId: deposito.usuario_id, erro: err.message });
+            logger.error('[Push] Falha ao enviar notificação de depósito', { userId: deposito.usuario_id, erro: err.message });
         }
 
         try {
@@ -224,9 +227,9 @@ async function processarPagamentoEnviado(pagamento) {
         logger.info(`[WebhookPix] Saque confirmado. endToEndId=${endToEndId}, userId=${saque.usuario_id}, valor=${valor}`);
         setImmediate(async () => {
             try {
-                await NotificacoesModel.criar(saque.usuario_id, 'saque_confirmado', { valor: saque.valor_saque });
+                await enviarPushTemplate('saque_confirmado', { valor: formatarValorReais(saque.valor_saque) }, { usuario_id: saque.usuario_id });
             } catch (err) {
-                logger.error('[Nami] Falha ao enfileirar notificação de saque confirmado', { userId: saque.usuario_id, erro: err.message });
+                logger.error('[Push] Falha ao enviar notificação de saque confirmado', { userId: saque.usuario_id, erro: err.message });
             }
         });
         return;
@@ -254,6 +257,7 @@ async function processarPagamentoEnviado(pagamento) {
     setImmediate(async () => {
         try {
             await NotificacoesModel.criar(saque.usuario_id, 'saque_falhou', { valor: saque.valor_saque, motivo });
+            await enviarPushTemplate('saque_falhou', { valor: formatarValorReais(saque.valor_saque), motivo }, { usuario_id: saque.usuario_id });
         } catch (err) {
             logger.error('[Nami] Falha ao enfileirar notificação de saque falhou', { userId: saque.usuario_id, erro: err.message });
         }

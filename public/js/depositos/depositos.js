@@ -13,7 +13,7 @@ async function loadDepositosResults() {
     centerPanel.innerHTML = '<h2>Depositos Pendentes</h2>';
 
     const table = document.createElement('table');
-    table.classList.add('rotinas-table'); 
+    table.classList.add('rotinas-table', 'table-cards');
     table.innerHTML = `
         <thead>
             <tr>
@@ -62,23 +62,23 @@ async function loadDepositosResults() {
             // Semântica: formattedValue para exibição, rawValue para processamento backend
             const rawValue = deposito.valor_deposito; 
             const formattedValue = `R$ ${parseFloat(rawValue).toFixed(2).replace('.', ',')}`;
-            const status = `<span style="color: #D9AA1C;">${deposito.status_deposito}</span>`;
+            const status = `<span style="color: var(--status-warning);">${deposito.status_deposito}</span>`;
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${deposito.id}</td>
-                <td>${formattedDate}</td>
-                <td>${deposito.usuario_id}</td>
-                <td>${deposito.nome_completo}</td>
-                <td>${deposito.email}</td>
-                <td>${formattedValue}</td>
-                <td>${status}</td>
-                <td>
+                <td data-label="ID">${deposito.id}</td>
+                <td data-label="Data da Criação">${formattedDate}</td>
+                <td data-label="Usuario ID">${deposito.usuario_id}</td>
+                <td data-label="Nome Completo">${deposito.nome_completo}</td>
+                <td data-label="Usuario">${deposito.email}</td>
+                <td data-label="Valor do Deposito">${formattedValue}</td>
+                <td data-label="Status">${status}</td>
+                <td data-label="">
                     <button class="executar-button" onclick="executarDeposito(${deposito.id}, ${deposito.usuario_id}, '${rawValue}')">
                         Executar
                     </button>
                 </td>
-                <td>
+                <td data-label="">
                     <button class="cancelar-button" onclick="cancelarDeposito(${deposito.id})">
                         Cancelar
                     </button>
@@ -89,7 +89,7 @@ async function loadDepositosResults() {
 
     } catch (error) {
         console.error('Erro ao carregar depositos pendentes:', error);
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: red;">Erro ao carregar os depositos.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: var(--status-danger);">Erro ao carregar os depositos.</td></tr>`;
     }
 }
 

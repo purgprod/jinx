@@ -2,6 +2,8 @@
 const logger             = require('../../logger');
 const ResumoSemanalModel = require('../../models/rotinas/model_resumo_semanal');
 const NotificacoesModel  = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate } = require('../../services/push_service');
+const { formatarValorReais } = require('../../services/formatacao_service');
 
 const NamiResumoSemanalController = {
     async executar(req, res) {
@@ -74,6 +76,10 @@ const NamiResumoSemanalController = {
                     };
 
                     await NotificacoesModel.criar(usuario_id, 'resumo_semanal', payload);
+                    await enviarPushTemplate('resumo_semanal', {
+                        rendimento: formatarValorReais(rendSemana),
+                        percentual: rendPercentual,
+                    }, { usuario_id });
                     enfileirados++;
                     logger.info(`[Nami] Resumo semanal enfileirado para usuario_id=${usuario_id}`);
                 } catch (errUsuario) {

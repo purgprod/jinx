@@ -43,12 +43,31 @@ document.addEventListener("DOMContentLoaded", () => {
             });
     }
 
+    // Botão de mostrar/ocultar senha
+    const togglePassword = document.getElementById("togglePassword");
+    const passwordInput = document.getElementById("password");
+    if (togglePassword && passwordInput) {
+        togglePassword.addEventListener("click", () => {
+            const mostrando = passwordInput.type === "text";
+            passwordInput.type = mostrando ? "password" : "text";
+            togglePassword.textContent = mostrando ? "👁️" : "🙈";
+            togglePassword.setAttribute("aria-label", mostrando ? "Mostrar senha" : "Ocultar senha");
+        });
+    }
+
     // Lógica de login
+    const loginSubmit = document.getElementById("loginSubmit");
     if (loginForm) {
         loginForm.addEventListener("submit", (event) => {
             event.preventDefault();
             const email = document.getElementById("email").value;
             const password = document.getElementById("password").value;
+
+            errorMessage.style.display = 'none';
+            if (loginSubmit) {
+                loginSubmit.classList.add("loading");
+                loginSubmit.disabled = true;
+            }
 
             fetch('/auth/login/jinx', {
                 method: 'POST',
@@ -82,16 +101,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     document.body.classList.add("fade-out");
                     setTimeout(() => {
-                        window.location.href = '/home';
+                        window.location.href = '/dashboard';
                     }, 1000);
                 } else {
                     errorMessage.style.display = 'block'; // Mensagem de erro ao fazer login.
+                    if (loginSubmit) {
+                        loginSubmit.classList.remove("loading");
+                        loginSubmit.disabled = false;
+                    }
                 }
             })
             .catch(error => {
                 errorMessage.textContent = 'Erro ao tentar fazer login.';
                 errorMessage.style.display = 'block';
                 console.error('Erro no servidor:', error);
+                if (loginSubmit) {
+                    loginSubmit.classList.remove("loading");
+                    loginSubmit.disabled = false;
+                }
             });
         });
     }

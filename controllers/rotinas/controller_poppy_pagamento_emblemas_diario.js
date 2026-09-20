@@ -15,10 +15,10 @@
 // PUT  /api/emblemas/atualizar-porcentagem
 
 const logger = require('../../logger');
-const axios = require('axios');
 const BuscarHoldersTokensEmbModel = require('../../models/rotinas/model_poppy_buscar_holders_tokens_emb');
 const AtualizarRendimentoEmbModel = require('../../models/rotinas/model_poppy_atualizar_rendimento_emb');
 const HistoricoPagamentoEmblemasModel = require('../../models/rotinas/model_poppy_historico_pagamento_emblemas');
+const PorcentagemEmblemasBuscarModel = require('../../models/emblemas/model_buscar_porcentagem_emblemas');
 
 const VALOR_TOKEN_UNITARIO = 0.01; // R$ por token — mesmo valor usado em toda a plataforma
 
@@ -26,11 +26,14 @@ const AtualizarRendimentoEmblemasController = {
     async executarPagamentoEmblemas(req, res) {
         try {
             // Etapa 1: Buscar a taxa anual configurada pelo admin
+            // (chamada direta ao model — chamar a própria rota HTTP aqui exigiria uma
+            // sessão de staff que uma rotina interna nunca tem, e isso já quebrou a
+            // rotina silenciosamente por meses: checkIsAdmin rejeitava com 403.)
             logger.info('[EMB] Etapa 1: Buscando taxa anual dos Pins de Emblema');
 
-            const response = await axios.get('http://localhost:3000/api/emblemas/buscar-porcentagem');
-            const taxaAnual = parseFloat(response.data[0].porcentagem_emblemas);
-            const irAliquota = parseFloat(response.data[0].taxa_ir ?? 0.15);
+            const [config] = await PorcentagemEmblemasBuscarModel.getPorcentagem();
+            const taxaAnual = parseFloat(config?.porcentagem_emblemas);
+            const irAliquota = parseFloat(config?.taxa_ir ?? 0.15);
 
             if (isNaN(taxaAnual) || taxaAnual <= 0) {
                 logger.warn(`[EMB] Taxa anual inválida ou zero (${taxaAnual}). Rotina encerrada sem atualizações.`);

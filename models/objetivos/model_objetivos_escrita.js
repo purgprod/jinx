@@ -74,6 +74,39 @@ const ObjetivosEscrita = {
     },
 
     /**
+     * Marca que a pessoa precisa decidir o que fazer após concluir o
+     * objetivo (sacar ou criar um novo com o saldo como aporte).
+     */
+    async marcarDecisaoPosConclusaoPendente(objetivoId, conn) {
+        return execute(
+            'UPDATE objetivos_descricao SET decisao_pos_conclusao_pendente = 1 WHERE objetivo_id = ?',
+            [objetivoId],
+            conn
+        );
+    },
+
+    /**
+     * Zera a pendência de decisão pós-conclusão (ela escolheu sacar ou criar
+     * um novo objetivo).
+     */
+    /**
+     * Zera a pendência de decisão pós-conclusão (ela escolheu sacar ou criar
+     * um novo objetivo). NÃO desativa o objetivo (status_ativo continua 1)
+     * de propósito — ele precisa continuar aparecendo na lista "Meus
+     * Objetivos" como histórico/conquista. Ver alocarSaldoEntreObjetivos()
+     * em objetivos_service.js — ela já ignora objetivos com
+     * objetivo_completo=1 ao dividir um depósito novo, então deixar esse
+     * continuar "ativo" não desperdiça nenhuma fatia de depósito futuro.
+     */
+    async resolverDecisaoPosConclusao(objetivoId, conn) {
+        return execute(
+            'UPDATE objetivos_descricao SET decisao_pos_conclusao_pendente = 0 WHERE objetivo_id = ?',
+            [objetivoId],
+            conn
+        );
+    },
+
+    /**
      * Cancela o objetivo (soft-delete).
      */
     async cancelarObjetivo(objetivoId, conn) {

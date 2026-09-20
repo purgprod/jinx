@@ -66,6 +66,6 @@ async function loadRankingResults() {
 
     } catch (err) {
         console.error('Erro ao carregar ranking:', err);
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:red;">Erro ao carregar ranking: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--status-danger);">Erro ao carregar ranking: ${err.message}</td></tr>`;
     }
 }

@@ -6,6 +6,8 @@ const ObjetivosEscrita    = require('../../models/objetivos/model_objetivos_escr
 const MetasEscrita        = require('../../models/objetivos/model_metas_escrita');
 const { gerarMetas }      = require('../../services/objetivos_service');
 const NotificacoesModel   = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate } = require('../../services/push_service');
+const { formatarValorReais } = require('../../services/formatacao_service');
 
 const WebhookCriarObjetivoController = {
     async execute(req, res) {
@@ -77,6 +79,7 @@ const WebhookCriarObjetivoController = {
                         valor_alvo:  valorAlvoNum,
                         prazo:       prazoNum,
                     });
+                    // (sem push de "novo objetivo": não faz sentido para o produto — o registro em notificacoes acima segue igual)
                 } catch (err) {
                     logger.error(`[Webhook/Nami] Erro ao criar notificação novo_objetivo usuario_id=${usuarioId}:`, err);
                 }

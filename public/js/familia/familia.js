@@ -36,7 +36,7 @@ async function renderVinculos() {
         const data = await res.json();
 
         if (!data.success) {
-            content.innerHTML = `<p style="color:red;">Erro ao carregar vínculos: ${data.message}</p>`;
+            content.innerHTML = `<p style="color:var(--status-danger);">Erro ao carregar vínculos: ${data.message}</p>`;
             return;
         }
 
@@ -46,7 +46,7 @@ async function renderVinculos() {
         }
 
         const table = document.createElement('table');
-        table.className = 'rotinas-table';
+        table.className = 'rotinas-table table-cards';
         table.innerHTML = `
             <thead>
                 <tr>
@@ -72,19 +72,19 @@ async function renderVinculos() {
 
         data.vinculos.forEach(v => {
             const statusBadge = v.tutelado_ativo
-                ? '<span style="color:#4caf50;">Ativo</span>'
-                : '<span style="color:#e53935;">Inativo</span>';
+                ? '<span style="color:var(--status-success);">Ativo</span>'
+                : '<span style="color:var(--status-danger);">Inativo</span>';
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${v.id}</td>
-                <td>${v.guardiao_apelido || '—'} (${v.guardiao_id})</td>
-                <td>${v.guardiao_email}</td>
-                <td>${v.tutelado_apelido || '—'} (${v.tutelado_id})</td>
-                <td>${v.tutelado_email}</td>
-                <td>${statusBadge}</td>
-                <td>${fmt(v.criado_em)}</td>
-                <td>
+                <td data-label="ID">${v.id}</td>
+                <td data-label="Responsável">${v.guardiao_apelido || '—'} (${v.guardiao_id})</td>
+                <td data-label="E-mail Responsável">${v.guardiao_email}</td>
+                <td data-label="Dependente">${v.tutelado_apelido || '—'} (${v.tutelado_id})</td>
+                <td data-label="E-mail Dependente">${v.tutelado_email}</td>
+                <td data-label="Status Dependente">${statusBadge}</td>
+                <td data-label="Criado em">${fmt(v.criado_em)}</td>
+                <td data-label="">
                     <button class="cancelar-button"
                         onclick="revogarVinculoAdmin(${v.guardiao_id}, ${v.tutelado_id})">
                         Revogar
@@ -98,7 +98,7 @@ async function renderVinculos() {
         content.appendChild(table);
 
     } catch (err) {
-        content.innerHTML = `<p style="color:red;">Erro de comunicação com o servidor.</p>`;
+        content.innerHTML = `<p style="color:var(--status-danger);">Erro de comunicação com o servidor.</p>`;
         console.error('[familia] Erro ao carregar vínculos:', err);
     }
 }
@@ -112,7 +112,7 @@ async function renderConvites() {
         const data = await res.json();
 
         if (!data.success) {
-            content.innerHTML = `<p style="color:red;">Erro ao carregar convites: ${data.message}</p>`;
+            content.innerHTML = `<p style="color:var(--status-danger);">Erro ao carregar convites: ${data.message}</p>`;
             return;
         }
 
@@ -121,10 +121,10 @@ async function renderConvites() {
             return;
         }
 
-        const statusCor = { pendente: '#D9AA1C', aceito: '#4caf50', expirado: '#9e9e9e', cancelado: '#e53935' };
+        const statusCor = { pendente: 'var(--status-warning)', aceito: 'var(--status-success)', expirado: 'var(--text-muted)', cancelado: 'var(--status-danger)' };
 
         const table = document.createElement('table');
-        table.className = 'rotinas-table';
+        table.className = 'rotinas-table table-cards';
         table.innerHTML = `
             <thead>
                 <tr>
@@ -149,21 +149,21 @@ async function renderConvites() {
         }).format(new Date(d));
 
         data.convites.forEach(c => {
-            const cor    = statusCor[c.status] || '#fff';
+            const cor    = statusCor[c.status] || 'var(--text-primary)';
             const acaoBtn = c.status === 'pendente'
                 ? `<button class="cancelar-button" onclick="cancelarConviteAdmin(${c.id})">Cancelar</button>`
                 : '—';
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${c.id}</td>
-                <td>${c.guardiao_apelido || '—'} (${c.guardiao_id})</td>
-                <td>${c.guardiao_email}</td>
-                <td>${c.email_convidado}</td>
-                <td><span style="color:${cor};">${c.status}</span></td>
-                <td>${fmt(c.expira_em)}</td>
-                <td>${fmt(c.criado_em)}</td>
-                <td>${acaoBtn}</td>
+                <td data-label="ID">${c.id}</td>
+                <td data-label="Responsável">${c.guardiao_apelido || '—'} (${c.guardiao_id})</td>
+                <td data-label="E-mail Responsável">${c.guardiao_email}</td>
+                <td data-label="E-mail Convidado">${c.email_convidado}</td>
+                <td data-label="Status"><span style="color:${cor};">${c.status}</span></td>
+                <td data-label="Expira em">${fmt(c.expira_em)}</td>
+                <td data-label="Criado em">${fmt(c.criado_em)}</td>
+                <td data-label="Ação">${acaoBtn}</td>
             `;
             tbody.appendChild(tr);
         });
@@ -172,7 +172,7 @@ async function renderConvites() {
         content.appendChild(table);
 
     } catch (err) {
-        content.innerHTML = `<p style="color:red;">Erro de comunicação com o servidor.</p>`;
+        content.innerHTML = `<p style="color:var(--status-danger);">Erro de comunicação com o servidor.</p>`;
         console.error('[familia] Erro ao carregar convites:', err);
     }
 }

@@ -24,7 +24,8 @@ const AtualizarCarteiraModel           = require('../../models/endpoints/model_a
 const { alocarSaldoEntreObjetivos }    = require('../../services/objetivos_service');
 const { sincronizarLigaUsuario }       = require('../../services/liga_service');
 const UpdateAssinaturaClienteModel     = require('../../models/assinaturas/model_update_assinatura_cliente');
-const NotificacoesModel                = require('../../models/webhook/model_notificacoes');
+const { enviarPushTemplate }           = require('../../services/push_service');
+const { formatarValorReais }           = require('../../services/formatacao_service');
 const LuluTaxaInserirModel             = require('../../models/lulu/model_lulu_taxa_inserir');
 const LuluConfigBuscarModel            = require('../../models/lulu/model_lulu_config_buscar');
 
@@ -93,9 +94,9 @@ async function processarCobrancaAutomatica(cobranca) {
 
     setImmediate(async () => {
         try {
-            await NotificacoesModel.criar(deposito.usuario_id, 'deposito_confirmado', { valor });
+            await enviarPushTemplate('deposito_confirmado', { valor: formatarValorReais(valor) }, { usuario_id: deposito.usuario_id });
         } catch (err) {
-            logger.error('[Nami] Falha ao enfileirar notificação pix_automatico', { userId: deposito.usuario_id, erro: err.message });
+            logger.error('[Push] Falha ao enviar notificação pix_automatico', { userId: deposito.usuario_id, erro: err.message });
         }
 
         try {

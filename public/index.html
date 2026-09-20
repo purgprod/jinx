@@ -8,25 +8,52 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <!-- Botão de menu (visível só no mobile) -->
+    <button id="navToggle" class="nav-toggle" aria-label="Abrir menu" aria-expanded="false">☰</button>
+    <!-- Fundo escurecido atrás da gaveta de navegação (mobile) -->
+    <div id="navOverlay" class="nav-overlay"></div>
+
     <!-- Container Principal -->
     <div class="container" id="main-container">
         <!-- Divisão da esquerda -->
         <div class="left-panel">
             <h1 class="purg-title">Jinx</h1>
-            <button id="usuariosButton" class="config-button">Usuários</button>
-            <button id="resultadosButton" class="config-button">Resultados Financeiros</button>
-            <button id="pinsButton" class="config-button">Pins</button>
-            <button id="ecossistemaButton" class="config-button">Ecossistema</button>
+            <button id="dashboardButton" class="config-button">Dashboard</button>
+
+            <div class="nav-group">
+                <h3 class="nav-group-title">Financeiro</h3>
+                <button id="depositosButton" class="config-button">Depositos</button>
+                <button id="saquesButton" class="config-button">Saques</button>
+                <button id="resultadosButton" class="config-button">Resultados Financeiros</button>
+                <button id="ecossistemaButton" class="config-button">Ecossistema</button>
+                <button id="saudeUsuariosButton" class="config-button">Saúde dos Usuários</button>
+            </div>
+
+            <div class="nav-group">
+                <h3 class="nav-group-title">Usuários</h3>
+                <button id="usuariosButton" class="config-button">Usuários</button>
+                <button id="familiaButton" class="config-button">Família</button>
+                <button id="rankingButton" class="config-button">Ranking</button>
+            </div>
+
+            <div class="nav-group">
+                <h3 class="nav-group-title">Produto</h3>
+                <button id="pinsButton" class="config-button">Pins</button>
+                <button id="emblemasButton" class="config-button">Emblemas</button>
+                <button id="assinaturasButton" class="config-button">Assinaturas</button>
+                <button id="luluButton" class="config-button">Lulu</button>
+                <button id="pixAutomaticoButton" class="config-button">Pix Automático</button>
+                <button id="chatIaButton" class="config-button">Chat IA</button>
+            </div>
+
+            <div class="nav-group">
+                <h3 class="nav-group-title">Sistema</h3>
+                <button id="rotinasButton" class="config-button">Rotinas</button>
+                <button id="pushButton" class="config-button">Push</button>
+                <button id="errosButton" class="config-button">Erros</button>
+                <button id="adminButton" class="config-button">Admin</button>
+            </div>
 	    <!-- <button id="receitasButton" class="config-button">Receitas</button> -->
-            <button id="assinaturasButton" class="config-button">Assinaturas</button>
-            <button id="emblemasButton" class="config-button">Emblemas</button>
-            <button id="rankingButton" class="config-button">Ranking</button>
-            <button id="luluButton" class="config-button">Lulu</button>
-            <button id="saquesButton" class="config-button">Saques</button>
-            <button id="depositosButton" class="config-button">Depositos</button>
-            <button id="rotinasButton" class="config-button">Rotinas</button>
-            <button id="familiaButton" class="config-button">Família</button>
-            <button id="adminButton" class="config-button">Admin</button>
             <!-- Botão Sair -->
             <button id="logoutButton" class="logout-button">Sair</button>
         </div>
@@ -46,7 +73,13 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.5.1"></script>
     <!-- Carregar uma versão compatível do ChartDataLabels com Chart.js 3.x -->
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="js/design_tokens.js"></script>
+    <script src="js/monthly_utils.js"></script>
+    <script src="js/chart_defaults.js"></script>
 
+    <script src="js/dashboard/dashboard.js" defer></script>
+    <script src="js/chat_ia/chat_ia.js" defer></script>
+    <script src="js/saude_usuarios/saude_usuarios.js" defer></script>
     <script src="js/usuarios/usuarios.js" defer></script>
     <script src="js/tokens/tokens.js" defer></script>
     <script src="js/tokens/tokens_detalhes.js" defer></script>
@@ -64,9 +97,13 @@
     <script src="js/depositos/depositos.js" defer></script>
     <script src="js/ranking/ranking.js" defer></script>
     <script src="js/lulu/lulu.js" defer></script>
+    <script src="js/pix_automatico/pix_automatico.js" defer></script>
     <script type="module" src="js/usuarios/usuarios_detalhes.js" defer></script>
     <script src="js/admin/admin.js" defer></script>
     <script src="js/familia/familia.js" defer></script>
+    <script src="js/push/push.js" defer></script>
+    <script src="js/erros/erros.js" defer></script>
+    <script src="js/erro_reporte.js" defer></script>
     <script src="script.js" defer></script>
 
 </body>

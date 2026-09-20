@@ -172,7 +172,7 @@ function renderizarGraficoDistribuicaoRisco() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: {
@@ -255,7 +255,7 @@ function renderizarGraficoPorcentagemRisco() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: {
@@ -344,7 +344,7 @@ function renderizarGraficoRendimentoPorRisco() {
                         }]
                 },
                 options: {
-                        responsive: false,
+                        responsive: true,
                         maintainAspectRatio: false,
                         plugins: {
                                 legend: {
@@ -625,8 +625,8 @@ function renderizarGrafico(dados) {
         carteiraChart.destroy();
     }
 
-    const labels = dados.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dados.map(d => parseFloat(d.carteira_dia));
+    // Patrimônio é um saldo acumulado — o valor do mês é o último registrado nele
+    const { labels, valores } = PurgMonthly.agrupar(dados, 'data_criacao', 'carteira_dia', 'ultimo');
 
     if (valores.length === 0) {
         console.error('Nenhum valor encontrado para o gráfico de carteira.');
@@ -658,7 +658,7 @@ function renderizarGrafico(dados) {
                 x: {
                     title: {
                         display: true,
-                        text: 'Datas'
+                        text: 'Mês'
                     },
                 }
             }
@@ -700,8 +700,8 @@ function renderizarGraficoRendimentos(dados) {
         carteiraRendimentosChart.destroy();
     }
 
-    const labels = dados.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dados.map(d => parseFloat(d.rendimento_dia));
+    // Rendimento diário é um fluxo — o valor do mês é a soma dos dias
+    const { labels, valores } = PurgMonthly.agrupar(dados, 'data_criacao', 'rendimento_dia', 'soma');
 
     if (valores.length === 0) {
         console.error('Nenhum valor encontrado para o gráfico de rendimentos.');
@@ -744,7 +744,7 @@ function renderizarGraficoRendimentos(dados) {
                 x: {
                     title: {
                         display: true,
-                        text: 'Datas'
+                        text: 'Mês'
                     },
                 }
             }
@@ -793,7 +793,7 @@ function renderizarGraficoDistribuicaoRiscoGenerico() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -852,7 +852,7 @@ function renderizarGraficoPorcentagemRiscoGenerico() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -920,7 +920,7 @@ function renderizarGraficoRendimentoPorRiscoGenerico() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -1140,7 +1140,7 @@ function loadObjetivos(usuario_id) {
             if (!container) return;
 
             if (!objetivos || objetivos.length === 0) {
-                container.innerHTML = '<p style="color:#888;">Nenhum objetivo cadastrado.</p>';
+                container.innerHTML = '<p style="color:var(--text-muted);">Nenhum objetivo cadastrado.</p>';
                 return;
             }
 
@@ -1158,7 +1158,7 @@ function loadObjetivos(usuario_id) {
                         : '—';
                     const metaFmt   = m.meta.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                     const aporteFmt = m.aporte.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                    const rowStyle  = m.completo ? 'background-color:#f0fff0;' : '';
+                    const rowStyle  = m.completo ? 'background-color:rgba(12,163,12,0.08);' : '';
 
                     return `
                         <tr style="${rowStyle}">
@@ -1173,18 +1173,18 @@ function loadObjetivos(usuario_id) {
                 const totalMetaFmt   = obj.valor_alvo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                 const totalAporteFmt = obj.saldo_alocado_total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                 const badge          = obj.is_patrimonio
-                    ? '<span style="font-size:11px;background:#4682B4;color:#fff;padding:2px 7px;border-radius:10px;margin-left:8px;">Patrimônio</span>'
+                    ? '<span style="font-size:11px;background:var(--accent);color:#fff;padding:2px 7px;border-radius:10px;margin-left:8px;">Patrimônio</span>'
                     : '';
                 const completoBadge  = obj.objetivo_completo
-                    ? '<span style="font-size:11px;background:#4CAF50;color:#fff;padding:2px 7px;border-radius:10px;margin-left:8px;">Concluído</span>'
+                    ? '<span style="font-size:11px;background:var(--status-success);color:#fff;padding:2px 7px;border-radius:10px;margin-left:8px;">Concluído</span>'
                     : '';
 
                 return `
                     <div class="card" style="width:100%;max-width:100%;margin-bottom:16px;flex:unset;">
-                        <p style="margin:0 0 4px;font-size:15px;font-weight:bold;color:#333;">
+                        <p style="margin:0 0 4px;font-size:15px;font-weight:bold;color:var(--text-primary);">
                             ${obj.descricao}${badge}${completoBadge}
                         </p>
-                        <p style="margin:0 0 12px;font-size:13px;color:#666;">
+                        <p style="margin:0 0 12px;font-size:13px;color:var(--text-secondary);">
                             Alvo: ${totalMetaFmt} &nbsp;|&nbsp; Aportado: ${totalAporteFmt} &nbsp;|&nbsp; Progresso geral: <strong>${progresso}%</strong>
                         </p>
                         <table class="rotinas-table" style="margin-top:0;">
@@ -1198,7 +1198,7 @@ function loadObjetivos(usuario_id) {
                                 </tr>
                             </thead>
                             <tbody>
-                                ${linhasMetas || '<tr><td colspan="5" style="color:#888;">Sem metas cadastradas.</td></tr>'}
+                                ${linhasMetas || '<tr><td colspan="5" style="color:var(--text-muted);">Sem metas cadastradas.</td></tr>'}
                             </tbody>
                         </table>
                     </div>`;

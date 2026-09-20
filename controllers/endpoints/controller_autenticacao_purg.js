@@ -53,6 +53,9 @@ async function login(req, res) {
             nome_completo     : user.nome_completo,
             codigo_indicacao  : user.codigo_indicacao ?? null,
         };
+        // Explícito (não só "undefined é falsy") — cliente comum nunca é
+        // staff, mesmo que essa sessão seja reaproveitada/inspecionada depois.
+        req.session.isStaff = false;
 
         logger.info(`Login bem-sucedido na Purg: ${user.email}`);
         return res.status(200).json({

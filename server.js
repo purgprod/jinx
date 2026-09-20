@@ -6,6 +6,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const logger = require('./logger');
+const { errorResponseMiddleware, errorAlertMiddleware } = require('./middleware/errorAlert');
 const axios = require('axios');
 const controller_autenticacao_jinx = require('./controllers/controller_autenticacao_jinx');
 const route_resultados_financeiros = require('./routes/route_resultados_financeiros');
@@ -22,12 +23,18 @@ const route_biometria  = require('./routes/route_biometria');
 const route_objetivos  = require('./routes/route_objetivos');
 const route_ranking    = require('./routes/route_ranking');
 const route_lulu       = require('./routes/route_lulu');
+const route_pix_automatico = require('./routes/route_pix_automatico');
 const route_admin            = require('./routes/route_admin');
 const route_senha_negociacao = require('./routes/route_senha_negociacao');
 const route_familia          = require('./routes/route_familia');
 const route_eventos          = require('./routes/route_eventos');
 const route_indicacoes       = require('./routes/route_indicacoes');
 const route_webhook          = require('./routes/route_webhook');
+const route_chat              = require('./routes/route_chat');
+const route_push               = require('./routes/route_push');
+const route_onboarding         = require('./routes/route_onboarding');
+const route_erros              = require('./routes/route_erros');
+const route_resumo_semanal     = require('./routes/route_resumo_semanal');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -69,8 +76,15 @@ try {
     logger.error('Erro ao carregar cron.js:', err.message);
 }
 
-// Configuração do store de sessão
-const sessionStore = new session.MemoryStore();
+// Configuração do store de sessão (Redis — substitui o MemoryStore, que não
+// escala além de um processo e vazava memória em produção)
+const { createClient } = require('redis');
+const { RedisStore } = require('connect-redis');
+
+const redisClient = createClient({ url: process.env.REDIS_URL || 'redis://127.0.0.1:6379' });
+redisClient.on('error', (err) => logger.error('Erro no cliente Redis (sessões):', err.message));
+
+const sessionStore = new RedisStore({ client: redisClient, prefix: 'purg_sess:' });
 
 app.use(session({
     store: sessionStore,
@@ -86,14 +100,21 @@ app.use(session({
     }
 }));
 
-// Limpa todas as sessões ao reiniciar o servidor
-sessionStore.clear((err) => {
-    if (err) {
-        logger.error('Erro ao limpar as sessões:', err);
-    } else {
-        logger.info('Todas as sessões foram limpas.');
-    }
-});
+// Conecta ao Redis e limpa todas as sessões ao reiniciar o servidor
+redisClient.connect()
+    .then(() => {
+        logger.info('Conectado ao Redis (sessões).');
+        sessionStore.clear((err) => {
+            if (err) {
+                logger.error('Erro ao limpar as sessões:', err);
+            } else {
+                logger.info('Todas as sessões foram limpas.');
+            }
+        });
+    })
+    .catch((err) => {
+        logger.error('Erro ao conectar ao Redis (sessões):', err.message);
+    });
 
 // 2. PARSERS E ARQUIVOS ESTÁTICOS (Devem vir antes das rotas)
 app.use(express.static(path.join(__dirname, 'public')));
@@ -116,9 +137,13 @@ const isAuthenticatedPage = (req, res, next) => {
     return res.redirect('/login');
 };
 
+// Intercepta respostas 5xx para alertas de erro (tratados e não tratados)
+app.use(errorResponseMiddleware);
+
 // Log de requisições
 app.use((req, res, next) => {
-    logger.info(`${req.method} ${req.url}`);
+    // O segredo do webhook do Pix Automático vai no caminho da URL — nunca no log.
+    logger.info(`${req.method} ${req.url.replace(/(\/pix-automatico\/webhook\/)[^/?]+/, '$1***')}`);
     next();
 });
 
@@ -182,6 +207,7 @@ app.get('/config', (req, res) => {
 
 const rotasSPA = [
     '/home',
+    '/dashboard',
     '/usuarios',
     '/resultados-financeiros',
     '/pins',
@@ -192,8 +218,12 @@ const rotasSPA = [
     '/depositos',
     '/rotinas',
     '/ranking',
+    '/saude-usuarios',
     '/lulu',
+    '/pix-automatico',
+    '/chat-ia',
     '/familia',
+    '/push',
     '/admin',
 ];
 
@@ -219,12 +249,20 @@ app.use('/', route_endpoints);
 app.use('/', route_objetivos);
 app.use('/', route_ranking);
 app.use('/', route_lulu);
+app.use('/', route_pix_automatico);
 app.use('/', route_admin);
 app.use('/', route_senha_negociacao);
 app.use('/', route_familia);
 app.use('/', route_eventos);
 app.use('/', route_indicacoes);
 app.use('/', route_webhook);
+app.use('/', route_push);
+app.use('/', route_onboarding);
+app.use('/', route_chat);
+app.use('/', route_erros);
+app.use('/', route_resumo_semanal);
+
+app.use(errorAlertMiddleware);
 
 // Iniciar o servidor
 const server = app.listen(port, () => {

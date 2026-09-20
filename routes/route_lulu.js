@@ -1,10 +1,10 @@
 // routes/route_lulu.js
 const express = require('express');
 const router  = express.Router();
-const { checkAuthenticated } = require('../middleware/auth');
+const { checkIsAdmin } = require('../middleware/auth');
 const LuluDashboardController = require('../controllers/lulu/controller_lulu_dashboard');
 
-router.use('/api/lulu', checkAuthenticated);
+router.use('/api/lulu', checkIsAdmin);
 
 router.get('/api/lulu/resumo',    LuluDashboardController.getResumo);
 router.get('/api/lulu/historico', LuluDashboardController.getHistorico);

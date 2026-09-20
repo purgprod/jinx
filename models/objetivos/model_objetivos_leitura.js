@@ -106,6 +106,24 @@ const ObjetivosLeitura = {
         const rows = await query(sql, [usuarioId], conn);
         return rows[0]?.investido ?? 0;
     },
+
+    /**
+     * Objetivo concluído aguardando decisão (sacar ou criar novo com o
+     * saldo como aporte) — ver services/objetivos_service.js::_concluirObjetivo.
+     * `saldo_alocado_total` é o valor a ser levado pro próximo objetivo.
+     */
+    async buscarObjetivoConcluidoPendente(usuarioId, conn = null) {
+        const sql = `
+            SELECT objetivo_id, objetivo_descricao, objetivo_valor_total, saldo_alocado_total
+            FROM objetivos_descricao
+            WHERE usuario_id = ? AND status_ativo = 1
+              AND objetivo_completo = 1 AND decisao_pos_conclusao_pendente = 1
+            ORDER BY objetivo_id DESC
+            LIMIT 1
+        `;
+        const rows = await query(sql, [usuarioId], conn);
+        return rows[0] || null;
+    },
 };
 
 module.exports = ObjetivosLeitura;

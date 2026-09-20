@@ -20,6 +20,7 @@ const financeiroLimiter = rateLimit({
 //const InvestidoController = require('../controllers/endpoints/controller_investido');
 //const EmblemasController  = require('../controllers/endpoints/controller_emblemas');
 const AuthController = require('../controllers/endpoints/controller_autenticacao_purg');
+const { authLimiter, recuperacaoSenhaLimiter } = require('../middleware/rate_limiters');
 const authMiddleware = require('../middleware/auth'); // Importa o middleware de autenticação
 const verificarSenhaNegociacao = require('../middleware/verificar_senha_negociacao');
 const { verificarPermissaoFamilia, verificarPermissaoSaqueFamilia } = require('../middleware/verificar_permissao_familia');
@@ -49,7 +50,6 @@ const HistoricoRendimentosController = require('../controllers/endpoints/control
 const RankingController              = require('../controllers/ranking/controller_ranking');
 const CartaoController               = require('../controllers/endpoints/controller_cartao');
 const TemaController                 = require('../controllers/endpoints/controller_tema');
-const NamiUsuarioController          = require('../controllers/endpoints/controller_nami_usuario');
 const AvatarController               = require('../controllers/endpoints/controller_avatar');
 const VisualizacaoValoresController  = require('../controllers/endpoints/controller_visualizacao_valores');
 const TipoAcessoController           = require('../controllers/endpoints/controller_tipo_acesso');
@@ -63,6 +63,7 @@ const TaxaCdiController              = require('../controllers/admin/controller_
 // Rota para verificar tipo de acesso (biometria ou senha) - Não requer autenticação
 router.post(
   '/api/v1/tipo-acesso',
+  authLimiter,
   [
     body('email')
       .notEmpty().withMessage('O e-mail é obrigatório.')
@@ -73,14 +74,15 @@ router.post(
 );
 
 // Rota para login - Não requer autenticação
-router.post('/api/v1/login', AuthController.login);
+router.post('/api/v1/login', authLimiter, AuthController.login);
 
 // Rota para registro - Não requer autenticação
-router.post('/api/v1/register', AuthController.register);
+router.post('/api/v1/register', authLimiter, AuthController.register);
 
 // Rota para cadastro de novo usuário - Não requer autenticação
 router.post(
   '/api/v1/cadastro',
+  authLimiter,
   [
     body('nome_completo')
       .notEmpty().withMessage('O nome completo é obrigatório.')
@@ -131,6 +133,7 @@ router.post(
 // Rota para recuperação de senha - Não requer autenticação
 router.post(
   '/api/v1/recuperar-senha',
+  recuperacaoSenhaLimiter,
   [
     body('email')
       .notEmpty().withMessage('O e-mail é obrigatório.')
@@ -158,6 +161,7 @@ router.post(
 // Rota para definir nova senha via código de recuperação - Não requer autenticação
 router.post(
   '/api/v1/nova-senha',
+  recuperacaoSenhaLimiter,
   [
     body('email')
       .notEmpty().withMessage('O e-mail é obrigatório.')
@@ -184,6 +188,7 @@ router.post(
 // Rota para validar código de recuperação de senha - Não requer autenticação
 router.post(
   '/api/v1/validar-codigo',
+  recuperacaoSenhaLimiter,
   [
     body('email')
       .notEmpty().withMessage('O e-mail é obrigatório.')
@@ -267,20 +272,6 @@ router.get('/api/v1/ligas', authMiddleware.checkAuthenticated, LigasController.g
 
 // Rota para consultar a preferência de tema do usuário
 router.get('/api/v1/tema/:id', authMiddleware.checkAuthenticated, TemaController.getTema);
-
-// Rota para consultar se a Nami está habilitada para o usuário
-router.get('/api/v1/nami/:id', authMiddleware.checkAuthenticated, NamiUsuarioController.getNami);
-
-// Rota para habilitar ou desabilitar a Nami para o usuário
-router.put(
-  '/api/v1/nami/:id',
-  authMiddleware.checkAuthenticated,
-  [
-    param('id').isInt({ gt: 0 }).withMessage('O ID deve ser um inteiro válido.'),
-    body('ativo').isIn([0, 1]).withMessage('O campo "ativo" deve ser 0 ou 1.'),
-  ],
-  NamiUsuarioController.setNami
-);
 
 // Rota para atualizar a preferência de tema do usuário
 router.put(
@@ -440,6 +431,9 @@ router.post(
     body('senha')
       .notEmpty().withMessage('Senha de Negociação é obrigatória.')
       .matches(/^\d{4}$/).withMessage('Senha de Negociação deve conter exatamente 4 dígitos numéricos.'),
+    body('aprovacao_id')
+      .optional()
+      .isInt({ gt: 0 }).withMessage('aprovacao_id deve ser um inteiro válido.'),
   ],
   verificarSenhaNegociacao,
   verificarPermissaoSaqueFamilia(),

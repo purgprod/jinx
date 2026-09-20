@@ -10,11 +10,14 @@ const express      = require('express');
 const router       = express.Router();
 const { body, param } = require('express-validator');
 const authMiddleware = require('../middleware/auth');
+const { verificarPermissaoFamilia } = require('../middleware/verificar_permissao_familia');
 const ListarObjetivosController    = require('../controllers/objetivos/controller_listar_objetivos');
 const DetalharObjetivoController   = require('../controllers/objetivos/controller_detalhar_objetivo');
 const CriarObjetivoController      = require('../controllers/objetivos/controller_criar_objetivo');
 const EditarObjetivoController     = require('../controllers/objetivos/controller_editar_objetivo');
 const CancelarObjetivoController   = require('../controllers/objetivos/controller_cancelar_objetivo');
+const MetaVencidaController        = require('../controllers/objetivos/controller_meta_vencida');
+const ObjetivoConcluidoController  = require('../controllers/objetivos/controller_objetivo_concluido');
 
 // Todas as rotas abaixo exigem sessão ativa
 router.use('/api/v1/objetivos/*', authMiddleware.checkAuthenticated);
@@ -27,6 +30,79 @@ router.get(
     authMiddleware.checkAuthenticated,
     [param('id').isInt({ gt: 0 }).withMessage('ID inválido.')],
     ListarObjetivosController.execute
+);
+
+// ─── META VENCIDA — DECISÃO ──────────────────────────────────────────────────
+// GET /api/v1/objetivos/:id/meta-vencida
+// Retorna (se houver) a meta vencida mais antiga do usuário há mais de 10
+// dias sem pagamento, com a contagem de metas vencidas acumuladas no mesmo
+// objetivo e se já existe depósito pendente que cobre o valor.
+// Registrada ANTES de GET /:id/:objetivo_id para não ser capturada por ela.
+router.get(
+    '/api/v1/objetivos/:id/meta-vencida',
+    authMiddleware.checkAuthenticated,
+    [param('id').isInt({ gt: 0 }).withMessage('ID inválido.')],
+    MetaVencidaController.buscar
+);
+
+// POST /api/v1/objetivos/:id/meta-vencida/diluir
+// Dilui a(s) meta(s) vencida(s): inativa-as e soma o valor às parcelas futuras.
+router.post(
+    '/api/v1/objetivos/:id/meta-vencida/diluir',
+    authMiddleware.checkAuthenticated,
+    [param('id').isInt({ gt: 0 }).withMessage('ID inválido.')],
+    MetaVencidaController.diluir
+);
+
+// POST /api/v1/objetivos/:id/meta-vencida/alongar
+// Refaz todas as metas em aberto a partir deste mês (mesma quantidade de
+// parcelas); a data final do objetivo avança.
+router.post(
+    '/api/v1/objetivos/:id/meta-vencida/alongar',
+    authMiddleware.checkAuthenticated,
+    [param('id').isInt({ gt: 0 }).withMessage('ID inválido.')],
+    MetaVencidaController.alongar
+);
+
+// ─── OBJETIVO CONCLUÍDO — DECISÃO ────────────────────────────────────────────
+// GET /api/v1/objetivos/:id/objetivo-concluido
+// Objetivo concluído aguardando decisão (sacar ou criar novo com o saldo
+// como aporte), se houver. Registrada ANTES de GET /:id/:objetivo_id pra
+// não ser capturada por ela (mesmo cuidado que meta-vencida acima).
+router.get(
+    '/api/v1/objetivos/:id/objetivo-concluido',
+    authMiddleware.checkAuthenticated,
+    [param('id').isInt({ gt: 0 }).withMessage('ID inválido.')],
+    ObjetivoConcluidoController.buscar
+);
+
+// POST /api/v1/objetivos/:id/objetivo-concluido/:objetivoId/sacar
+// Escolheu sacar — só resolve a pendência (o saque em si é o fluxo normal
+// de Withdraw, pro qual o app já navega).
+router.post(
+    '/api/v1/objetivos/:id/objetivo-concluido/:objetivoId/sacar',
+    authMiddleware.checkAuthenticated,
+    [
+        param('id').isInt({ gt: 0 }).withMessage('ID inválido.'),
+        param('objetivoId').isInt({ gt: 0 }).withMessage('objetivoId inválido.'),
+    ],
+    ObjetivoConcluidoController.sacar
+);
+
+// POST /api/v1/objetivos/:id/objetivo-concluido/:objetivoId/criar-novo
+// Escolheu criar novo objetivo — aporte inicial travado no valor do
+// objetivo concluído (lido no servidor, nunca do body do cliente).
+router.post(
+    '/api/v1/objetivos/:id/objetivo-concluido/:objetivoId/criar-novo',
+    authMiddleware.checkAuthenticated,
+    [
+        param('id').isInt({ gt: 0 }).withMessage('ID inválido.'),
+        param('objetivoId').isInt({ gt: 0 }).withMessage('objetivoId inválido.'),
+        body('descricao').notEmpty().isString().isLength({ min: 3, max: 255 }),
+        body('valor_alvo').isFloat({ gt: 0 }).withMessage('valor_alvo deve ser número > 0.'),
+        body('prazo').isInt({ min: 1, max: 600 }).withMessage('Prazo entre 1 e 600 meses.'),
+    ],
+    ObjetivoConcluidoController.criarNovo
 );
 
 // ─── DETALHAR ─────────────────────────────────────────────────────────────────
@@ -64,6 +140,7 @@ router.post(
             .optional()
             .isFloat({ gt: 0 }).withMessage('aporte_inicial deve ser número > 0.'),
     ],
+    verificarPermissaoFamilia('pode_criar_objetivos'),
     CriarObjetivoController.execute
 );
 

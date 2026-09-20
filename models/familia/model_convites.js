@@ -24,7 +24,7 @@ class ConvitesModel {
     static async buscarPendentesPorGuardiaoEEmail(guardiao_id, email_convidado) {
         const [rows] = await pool.promise().execute(
             `SELECT * FROM familia_convites
-             WHERE guardiao_id = ? AND email_convidado = ? AND status = 'pendente'
+             WHERE guardiao_id = ? AND email_convidado = ? AND status = 'pendente' AND expira_em > NOW()
              LIMIT 1`,
             [guardiao_id, email_convidado]
         );

@@ -4,6 +4,7 @@
 const { validationResult } = require('express-validator');
 const RelacionamentosModel = require('../../models/familia/model_relacionamentos');
 const PermissoesModel      = require('../../models/familia/model_permissoes');
+const EventosModel         = require('../../models/eventos/model_eventos');
 const logger               = require('../../logger');
 
 async function desvincularGuardiao(req, res) {
@@ -30,6 +31,18 @@ async function desvincularGuardiao(req, res) {
         }
 
         logger.info(`Tutelado ${tuteladoId} desvinculou guardião ${guardiaoId}`);
+
+        try {
+            await EventosModel.criar({
+                tipo:       'informativo',
+                titulo:     'Vínculo de responsável encerrado',
+                mensagem:   `${req.session.user.nome_completo || 'Um dependente'} removeu você como responsável pela conta dele(a).`,
+                usuario_id: guardiaoId,
+            });
+        } catch (err) {
+            logger.error(`Erro ao notificar guardião ${guardiaoId} sobre desvinculação: ${err.message}`);
+        }
+
         return res.status(200).json({ success: true, message: 'Guardião desvinculado com sucesso.' });
 
     } catch (err) {

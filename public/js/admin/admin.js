@@ -24,19 +24,19 @@ function loadAdminPanel() {
             <p>Taxa CDI praticada no mercado hoje, usada como referência nos cálculos da plataforma.</p>
             <div class="debug-toggle-row">
                 <input type="number" id="cdiInput" min="0" max="100" step="0.01"
-                       placeholder="ex: 10.65" style="width:120px;padding:6px 10px;border-radius:6px;border:1px solid #444;background:#1a1a1a;color:#fff;font-size:14px;">
-                <span style="color:#aaa;font-size:13px;">% a.a.</span>
+                       placeholder="ex: 10.65" style="width:120px;padding:6px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-surface-2);color:var(--text-primary);font-size:14px;">
+                <span style="color:var(--text-muted);font-size:13px;">% a.a.</span>
             </div>
             <div class="debug-toggle-row" style="margin-top:10px;">
-                <span style="color:#aaa;font-size:13px;margin-right:8px;">Próxima reunião COPOM</span>
+                <span style="color:var(--text-muted);font-size:13px;margin-right:8px;">Próxima reunião COPOM</span>
                 <input type="date" id="copomInput"
-                       style="padding:6px 10px;border-radius:6px;border:1px solid #444;background:#1a1a1a;color:#fff;font-size:14px;">
+                       style="padding:6px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-surface-2);color:var(--text-primary);font-size:14px;">
             </div>
             <div style="margin-top:12px;">
                 <button id="cdiSalvarBtn" class="config-button" style="padding:6px 18px;">Salvar</button>
-                <span id="cdiStatus" style="margin-left:12px;font-size:13px;color:#aaa;"></span>
+                <span id="cdiStatus" style="margin-left:12px;font-size:13px;color:var(--text-muted);"></span>
             </div>
-            <p id="cdiAtualizadoEm" style="font-size:12px;color:#666;margin-top:8px;"></p>
+            <p id="cdiAtualizadoEm" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></p>
         </div>
     `;
 

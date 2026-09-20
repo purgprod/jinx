@@ -188,8 +188,8 @@ function renderizarGraficoPagamentoAssinaturasHistóricos(dadosAssinaturasHistor
     const ctx = canvas.getContext('2d');
     let assinaturasHistoricosChart;
 
-    const labels = dadosAssinaturasHistorico.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dadosAssinaturasHistorico.map(d => parseFloat(d.pagamento_assinatura));
+    // Receita diária é um fluxo — o valor do mês é a soma dos dias
+    const { labels, valores } = PurgMonthly.agrupar(dadosAssinaturasHistorico, 'data_criacao', 'pagamento_assinatura', 'soma');
 
     if (window.assinaturasHistoricosChart instanceof Chart) {
         window.assinaturasHistoricosChart.destroy();
@@ -227,7 +227,7 @@ function renderizarGraficoPagamentoAssinaturasHistóricos(dadosAssinaturasHistor
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }
@@ -283,9 +283,9 @@ function renderizarGraficoPlanosAssinaturasHistóricos(dadosPlanosHistorico) {
     const ctx = canvas.getContext('2d');
     let planosHistoricosChart;
 
-    const labels = dadosPlanosHistorico.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valoresBasic = dadosPlanosHistorico.map(d => parseFloat(d.poppy_basic));
-    const valoresPro = dadosPlanosHistorico.map(d => parseFloat(d.poppy_pro));
+    // Contagem de planos é um snapshot — o valor do mês é o último registrado nele
+    const { labels, valores: valoresBasic } = PurgMonthly.agrupar(dadosPlanosHistorico, 'data_criacao', 'poppy_basic', 'ultimo');
+    const { valores: valoresPro } = PurgMonthly.agrupar(dadosPlanosHistorico, 'data_criacao', 'poppy_pro', 'ultimo');
 
     if (window.planosHistoricosChart instanceof Chart) {
         window.planosHistoricosChart.destroy();
@@ -321,7 +321,7 @@ function renderizarGraficoPlanosAssinaturasHistóricos(dadosPlanosHistorico) {
                     title: { display: true, text: 'Número de usuários' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }

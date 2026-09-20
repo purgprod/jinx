@@ -1,6 +1,7 @@
 const { validationResult }  = require('express-validator');
 const RelacionamentosModel  = require('../../models/familia/model_relacionamentos');
 const PermissoesModel       = require('../../models/familia/model_permissoes');
+const EventosModel          = require('../../models/eventos/model_eventos');
 const logger                = require('../../logger');
 
 async function revogar(req, res) {
@@ -27,6 +28,18 @@ async function revogar(req, res) {
         }
 
         logger.info(`Guardião ${guardiaoId} revogou vínculo com tutelado ${tuteladoId}`);
+
+        try {
+            await EventosModel.criar({
+                tipo:       'informativo',
+                titulo:     'Vínculo de responsável encerrado',
+                mensagem:   `${req.session.user.nome_completo || 'Um responsável'} encerrou o vínculo de responsável com a sua conta.`,
+                usuario_id: tuteladoId,
+            });
+        } catch (err) {
+            logger.error(`Erro ao notificar tutelado ${tuteladoId} sobre revogação: ${err.message}`);
+        }
+
         return res.status(200).json({ success: true, message: 'Vínculo revogado com sucesso.' });
 
     } catch (err) {

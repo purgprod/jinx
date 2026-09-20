@@ -2,7 +2,7 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Login</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico?v=2">
     <link rel="stylesheet" href="style.css">
@@ -10,15 +10,34 @@
 <body class="fade-in">
     <div class="container-login">
         <div id="login-container" class="login-container">
-            <h1>Jinx</h1>
-            <form id="loginForm">
-                <label for="email">Email</label>
-                <input type="email" id="email" placeholder="purg@purg.com.br" required>
-                
-                <label for="password">Senha</label>
-                <input type="password" id="password" placeholder="******" required>
-                
-                <button type="submit">Entrar</button>
+            <div class="login-brand">
+                <h1>Jinx</h1>
+                <p class="login-subtitle">Painel administrativo Purg</p>
+            </div>
+
+            <form id="loginForm" novalidate>
+                <div class="login-field">
+                    <label for="email">Email</label>
+                    <div class="login-input-wrap">
+                        <span class="login-input-icon" aria-hidden="true">✉️</span>
+                        <input type="email" id="email" placeholder="purg@purg.com.br" autocomplete="username" required>
+                    </div>
+                </div>
+
+                <div class="login-field">
+                    <label for="password">Senha</label>
+                    <div class="login-input-wrap">
+                        <span class="login-input-icon" aria-hidden="true">🔒</span>
+                        <input type="password" id="password" placeholder="••••••" autocomplete="current-password" required>
+                        <button type="button" id="togglePassword" class="login-toggle-senha" aria-label="Mostrar senha">👁️</button>
+                    </div>
+                </div>
+
+                <button type="submit" id="loginSubmit">
+                    <span class="login-submit-texto">Entrar</span>
+                    <span class="login-spinner" aria-hidden="true"></span>
+                </button>
+
                 <p id="error-message" style="display:none;">Credenciais inválidas. Tente novamente.</p>
             </form>
         </div>
@@ -27,4 +46,3 @@
     <script src="js/autenticacao/autenticacao_jinx.js" defer></script> <!-- Incluindo o script da autenticação -->
 </body>
 </html>
-

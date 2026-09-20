@@ -6,11 +6,14 @@ const router = express.Router();
 const executionLocks = {};
 
 // Middleware de autenticação para rotinas:
-// Permite chamadas internas (cron via localhost) ou usuário autenticado (painel)
+// Permite chamadas internas (cron via localhost) ou funcionário autenticado
+// (painel). Antes aceitava qualquer sessão (req.session?.user) — um cliente
+// comum logado no app também passava. Agora exige isStaff também, igual o
+// checkIsAdmin do resto do painel.
 function rotinasAuth(req, res, next) {
     const ip = req.ip || req.socket?.remoteAddress;
     const isLocalhost = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-    if (isLocalhost || req.session?.user) {
+    if (isLocalhost || (req.session?.user && req.session?.isStaff)) {
         return next();
     }
     return res.status(403).json({ error: 'Acesso negado' });
@@ -61,8 +64,8 @@ const LuluAmortizacaoDiariaController    = require('../controllers/rotinas/contr
 const LuluSnapshotDiarioController       = require('../controllers/rotinas/controller_lulu_snapshot_diario.js');
 const NamiResumoSemanalController        = require('../controllers/rotinas/controller_nami_resumo_semanal.js');
 const NamiMetaVencidaController          = require('../controllers/rotinas/controller_nami_meta_vencida.js');
-const NamiSemObjetivoController              = require('../controllers/rotinas/controller_nami_sem_objetivo.js');
 const CancelarDepositosExpiradosController   = require('../controllers/rotinas/controller_cancelar_depositos_expirados.js');
+const LembreteWhatsappController             = require('../controllers/rotinas/controller_lembrete_whatsapp.js');
 const NamiController                     = require('../controllers/webhook/controller_nami.js');
 
 //----------------------------------------------
@@ -148,11 +151,17 @@ router.post('/api/rotinas/nami-meta-mensal-incompleta', rotinasAuth, lockMiddlew
 // Nami: notifica usuários com metas vencidas há mais de 10 dias sem conclusão (diário — 10:00)
 router.post('/api/rotinas/nami-meta-vencida', rotinasAuth, lockMiddleware, NamiMetaVencidaController.executar);
 
-// Nami: notifica usuários cadastrados há pelo menos 1 dia que ainda não criaram nenhum objetivo (diário)
-router.post('/api/rotinas/nami-sem-objetivo', rotinasAuth, lockMiddleware, NamiSemObjetivoController.executar);
 
 // Cancela depósitos PIX com mais de 60 minutos sem confirmação
 router.post('/api/rotinas/cancelar-depositos-expirados', rotinasAuth, lockMiddleware, CancelarDepositosExpiradosController.executar);
+
+// Avisa quem se cadastrou ontem que dá pra falar com a Purg pelo WhatsApp (diário — 08:00)
+router.post('/api/rotinas/lembrete-whatsapp', rotinasAuth, lockMiddleware, LembreteWhatsappController.executar);
+
+// Pix Automático (Efí) — criação das cobranças do dia e sincronização de segurança
+const PixAutomaticoRotinasController = require('../controllers/rotinas/controller_pix_automatico_rotinas');
+router.post('/api/rotinas/pix-automatico-criar-cobrancas', rotinasAuth, lockMiddleware, PixAutomaticoRotinasController.criarCobrancas);
+router.post('/api/rotinas/pix-automatico-sincronizar', rotinasAuth, lockMiddleware, PixAutomaticoRotinasController.sincronizar);
 
 module.exports = router;
 

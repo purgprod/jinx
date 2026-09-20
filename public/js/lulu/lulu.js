@@ -169,6 +169,6 @@ async function loadLuluResults() {
 
     } catch (err) {
         console.error('Erro ao carregar painel Lulu:', err);
-        centerPanel.innerHTML += `<p style="color:red;">Erro ao carregar dados: ${err.message}</p>`;
+        centerPanel.innerHTML += `<p style="color:var(--status-danger);">Erro ao carregar dados: ${err.message}</p>`;
     }
 }

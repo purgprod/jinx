@@ -27,6 +27,7 @@ exports.login = (req, res) => {
 
             if (isMatch) {
                 req.session.user = user;
+                req.session.isStaff = true;
                 logger.info('Login bem-sucedido');
                 return res.status(200).json({ success: true, message: 'Login bem-sucedido' });
             } else {

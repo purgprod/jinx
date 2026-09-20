@@ -17,6 +17,14 @@ async function buscarUsuarioPorEmail(email) {
     return rows[0] || null;
 }
 
+async function buscarNomeUsuario(usuario_id) {
+    const [rows] = await pool.promise().execute(
+        `SELECT apelido FROM users WHERE usuario_id = ? LIMIT 1`,
+        [usuario_id]
+    );
+    return rows[0]?.apelido || 'Um novo responsável';
+}
+
 async function aceitarConvite(req, res) {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -50,8 +58,8 @@ async function aceitarConvite(req, res) {
             return res.status(400).json({ success: false, message: 'Você não pode aceitar um convite enviado por você mesmo.' });
         }
 
-        const totalGuardioes = await RelacionamentosModel.contarGuardioesPorTutelado(tuteladoId);
-        if (totalGuardioes >= 2) {
+        const guardioesAtuais = await RelacionamentosModel.listarGuardioesPorTutelado(tuteladoId);
+        if (guardioesAtuais.length >= 2) {
             return res.status(409).json({
                 success: false,
                 message: 'Você já possui 2 responsáveis vinculados. Remova um antes de aceitar um novo convite.'
@@ -89,6 +97,24 @@ async function aceitarConvite(req, res) {
         });
 
         logger.info(`Convite aceito: guardião ${convite.guardiao_id} → tutelado ${tuteladoId}`);
+
+        // Avisa um responsável pré-existente que um novo co-responsável foi adicionado
+        if (guardioesAtuais.length > 0) {
+            try {
+                const nomeNovoGuardiao = await buscarNomeUsuario(convite.guardiao_id);
+                for (const g of guardioesAtuais) {
+                    await EventosModel.criar({
+                        tipo:       'informativo',
+                        titulo:     'Novo responsável adicionado',
+                        mensagem:   `${nomeNovoGuardiao} agora também é responsável por um dependente que vocês compartilham.`,
+                        usuario_id: g.id,
+                    });
+                }
+            } catch (err) {
+                logger.error(`Erro ao notificar co-responsável sobre novo vínculo (tutelado ${tuteladoId}): ${err.message}`);
+            }
+        }
+
         return res.status(200).json({ success: true, message: 'Convite aceito. Vínculo familiar ativado.' });
 
     } catch (err) {

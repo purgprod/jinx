@@ -134,7 +134,7 @@ function createPinCardsHTML(pins) {
             <p><strong>Valor Pin:</strong> R$ ${parseFloat(pin.valor_token).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
             <p><strong>Rendimento Pin:</strong> R$ ${parseFloat(pin.rendimento_token).toLocaleString('pt-BR', { minimumFractionDigits: 8 })}</p>
             <p><strong>Flag Sinistro:</strong> ${pin.flag_sinistro}</p>
-            ${pin.status_ativo === 0 ? `<p class="inactive-label" style="color: red;"><strong>Inativo</strong></p>` : ''}
+            ${pin.status_ativo === 0 ? `<p class="inactive-label" style="color: var(--status-danger);"><strong>Inativo</strong></p>` : ''}
         </div>
     `).join('');
 }
@@ -152,6 +152,12 @@ function addPinCardEventListeners() {
 // Torna a função acessível no escopo global
 window.loadPinsResults = loadPinsResults;
 
-// Inicializa a exibição de resultados ao carregar a página
-document.addEventListener("DOMContentLoaded", loadPinsResults);
+// Só carrega automaticamente se a rota atual for /pins — sem essa checagem,
+// isso rodava sempre (mesmo com o usuário em outra aba) e sobrescrevia o
+// conteúdo dela depois que o roteador (script.js) já tinha carregado a aba certa.
+document.addEventListener("DOMContentLoaded", () => {
+    if (window.location.pathname === '/pins') {
+        loadPinsResults();
+    }
+});
 

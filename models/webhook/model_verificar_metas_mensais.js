@@ -2,8 +2,14 @@ const connection = require('../../database/database_purg');
 const logger = require('../../logger');
 
 const VerificarMetasMensaisModel = {
-    // Retorna todos os usuários ativos que têm metas com prazo no mês atual ainda incompletas,
-    // agrupando todas as metas pendentes de cada usuário em um array.
+    // Retorna todos os usuários ativos que têm a meta DO MÊS ATUAL ainda não
+    // vencida e incompleta — é um LEMBRETE pra pagar antes do prazo, nunca
+    // depois. Quem decide OS DIAS em que isso é checado é o cron (dia 1, 15
+    // e 25, ver cron.js); aqui filtra por mês/ano de data_limite (não só
+    // ">= hoje") pra não trazer também as metas de meses futuros — cada meta
+    // só deve gerar lembrete no mês em que ela própria vence. Assim que
+    // vence, some automaticamente dessa lista (passa a ser responsabilidade
+    // da rotina de meta_vencida, que é o aviso de DEPOIS de vencida).
     async buscarUsuariosComMetasIncompletas() {
         const query = `
             SELECT
@@ -19,13 +25,18 @@ const VerificarMetasMensaisModel = {
             INNER JOIN objetivos_descricao od
                 ON od.usuario_id = u.usuario_id
                 AND od.status_ativo = 1
+                AND NOT EXISTS (
+                    SELECT 1 FROM pix_automatico_recorrencias par
+                    WHERE par.objetivo_id = od.objetivo_id AND par.status = 'ATIVA'
+                )
             INNER JOIN objetivos o
                 ON o.objetivo_id = od.objetivo_id
                 AND o.status_ativo = 1
                 AND o.objetivo_completo = 0
-                AND DATEDIFF(CURDATE(), o.data_limite) IN (1, 5, 10, 20, 29)
+                AND o.data_limite >= CURDATE()
+                AND YEAR(o.data_limite) = YEAR(CURDATE())
+                AND MONTH(o.data_limite) = MONTH(CURDATE())
             WHERE u.status_ativo = 1
-              AND u.nami_ativo = 1
               AND u.celular IS NOT NULL
             ORDER BY u.usuario_id ASC, od.objetivo_id ASC, o.objetivo_numero ASC
         `;

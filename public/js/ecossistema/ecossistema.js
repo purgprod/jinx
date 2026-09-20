@@ -12,13 +12,11 @@ let fluxoCaixaChart;
 
 // Função principal para carregar os resultados e ajustar o painel
 async function loadEcossistemaResults() {
+    // usuario_id 1 é a conta de gestão da Purg — os dados vêm direto das rotas
+    // /api/purg e /api/ecossistema abaixo, não precisa checar userDataMap (que
+    // só é populado ao visitar a aba Usuários, então essa aba quebrava se
+    // fosse acessada diretamente antes dela, tipo num F5).
     const usuario_id = 1;
-    const data = userDataMap[usuario_id];
-
-    if (!data) {
-        console.error('Dados não encontrados para o ID:', usuario_id);
-        return;
-    }
 
     const centerPanel = document.querySelector('.center-panel');
     if (!centerPanel) {
@@ -218,7 +216,7 @@ function renderizarGraficoDistribuicaoRisco() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -286,7 +284,7 @@ function renderizarGraficoPorcentagemRisco() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -356,7 +354,7 @@ function renderizarGraficoRendimentoPorRisco() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -473,7 +471,7 @@ function renderizarGraficoDistribuicaoRiscoEcossistema() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -541,7 +539,7 @@ function renderizarGraficoPorcentagemRiscoEcossistema() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -611,7 +609,7 @@ function renderizarGraficoRendimentoPorRiscoEcossistema() {
             }]
         },
         options: {
-            responsive: false,
+            responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
@@ -792,20 +790,9 @@ function renderizarGrafico(dadosPurg, dadosEcossistema) {
         carteiraChart.destroy();
     }
 
-    const labels = [...new Set([
-        ...dadosPurg.map(d => new Date(d.data_criacao).toLocaleDateString()),
-        ...dadosEcossistema.map(d => new Date(d.data_criacao).toLocaleDateString())
-    ])].sort(); // Obtém labels únicas e ordenadas
-
-    const valoresPurg = labels.map(label => {
-        const valorPurg = dadosPurg.find(d => new Date(d.data_criacao).toLocaleDateString() === label);
-        return valorPurg ? parseFloat(valorPurg.carteira_dia) : 0;
-    });
-
-    const valoresEcossistema = labels.map(label => {
-        const valorEco = dadosEcossistema.find(d => new Date(d.data_criacao).toLocaleDateString() === label);
-        return valorEco ? parseFloat(valorEco.carteira_dia) : 0;
-    });
+    // Patrimônio é um saldo acumulado — o valor do mês é o último registrado nele
+    const { labels, valoresA: valoresPurg, valoresB: valoresEcossistema } =
+        PurgMonthly.agruparDuas(dadosPurg, dadosEcossistema, 'data_criacao', 'carteira_dia', 'ultimo');
 
     carteiraChart = new Chart(ctx, {
         type: 'line',
@@ -834,7 +821,7 @@ function renderizarGrafico(dadosPurg, dadosEcossistema) {
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }
@@ -854,23 +841,9 @@ function renderizarGraficoRendimentos(rendimentosPurg, rendimentosEcossistema) {
         carteiraRendimentosChart.destroy();
     }
 
-    // Obtém labels únicas e ordenadas
-    const labels = [...new Set([
-        ...rendimentosPurg.map(d => new Date(d.data_criacao).toLocaleDateString()),
-        ...rendimentosEcossistema.map(d => new Date(d.data_criacao).toLocaleDateString())
-    ])].sort();
-
-    // Valores para a carteira Purg
-    const valoresPurg = labels.map(label => {
-        const rendimento = rendimentosPurg.find(d => new Date(d.data_criacao).toLocaleDateString() === label);
-        return rendimento ? parseFloat(rendimento.rendimento_dia) : 0; // Retorna 0 se não houver rendimento para a data
-    });
-
-    // Valores para a carteira Ecossistema
-    const valoresEcossistema = labels.map(label => {
-        const rendimento = rendimentosEcossistema.find(d => new Date(d.data_criacao).toLocaleDateString() === label);
-        return rendimento ? parseFloat(rendimento.rendimento_dia) : 0; // Retorna 0 se não houver rendimento para a data
-    });
+    // Rendimento diário é um fluxo — o valor do mês é a soma dos dias
+    const { labels, valoresA: valoresPurg, valoresB: valoresEcossistema } =
+        PurgMonthly.agruparDuas(rendimentosPurg, rendimentosEcossistema, 'data_criacao', 'rendimento_dia', 'soma');
 
     carteiraRendimentosChart = new Chart(ctx, {
         type: 'line',
@@ -899,7 +872,7 @@ function renderizarGraficoRendimentos(rendimentosPurg, rendimentosEcossistema) {
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             },
             plugins: {
@@ -937,8 +910,7 @@ function renderizarGraficoSaquesHistóricos(dadosSaques) {
 
     const ctx = canvas.getContext('2d');
 
-    const labels = dadosSaques.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dadosSaques.map(d => parseFloat(d.valor_saque));
+    const { labels, valores } = PurgMonthly.agrupar(dadosSaques, 'data_criacao', 'valor_saque', 'soma');
 
     if (saquesHistoricosChart) { // Destruir gráfico existente se já estiver presente
         saquesHistoricosChart.destroy();
@@ -965,7 +937,7 @@ function renderizarGraficoSaquesHistóricos(dadosSaques) {
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }
@@ -994,8 +966,7 @@ function renderizarGraficoDepositosHistoricos(dadosDepositos) {
 
     const ctx = canvas.getContext('2d');
 
-    const labels = dadosDepositos.map(d => new Date(d.data_criacao).toLocaleDateString());
-    const valores = dadosDepositos.map(d => parseFloat(d.valor_deposito));
+    const { labels, valores } = PurgMonthly.agrupar(dadosDepositos, 'data_criacao', 'valor_deposito', 'soma');
 
     if (depositosHistoricosChart) { // Destruir gráfico existente se já estiver presente
         depositosHistoricosChart.destroy();
@@ -1022,7 +993,7 @@ function renderizarGraficoDepositosHistoricos(dadosDepositos) {
                     title: { display: true, text: 'Valor em R$' }
                 },
                 x: {
-                    title: { display: true, text: 'Datas' }
+                    title: { display: true, text: 'Mês' }
                 }
             }
         }
@@ -1050,31 +1021,12 @@ function renderizarGraficoTransacoes(usuario_id) {
                 throw new Error('Formato de dados de transação inválido. Esperado um array.');
             }
 
-            const transacoesData = {
-                C: [],
-                V: []
-            };
+            const transacoesCompra = transacoes.filter(t => t.tipo_transacao === 'C');
+            const transacoesVenda = transacoes.filter(t => t.tipo_transacao === 'V');
 
-            transacoes.forEach(transacao => {
-                const data = new Date(transacao.data_criacao).toLocaleDateString();
-                const valorTransacao = parseFloat(transacao.valor_transacao); // Converte para float
-
-                if (transacao.tipo_transacao === 'C') {
-                    transacoesData.C.push({ data, valor: valorTransacao });
-                } else if (transacao.tipo_transacao === 'V') {
-                    transacoesData.V.push({ data, valor: valorTransacao });
-                }
-            });
-
-            const labels = [...new Set([...transacoesData.C.map(t => t.data), ...transacoesData.V.map(t => t.data)])].sort();
-            const valoresC = labels.map(label => {
-                const valor = transacoesData.C.reduce((acc, t) => t.data === label ? acc + t.valor : acc, 0);
-                return valor;
-            });
-            const valoresV = labels.map(label => {
-                const valor = transacoesData.V.reduce((acc, t) => t.data === label ? acc + t.valor : acc, 0);
-                return valor;
-            });
+            // Valor de transação é um fluxo — o valor do mês é a soma das transações do mês
+            const { labels, valoresA: valoresC, valoresB: valoresV } =
+                PurgMonthly.agruparDuas(transacoesCompra, transacoesVenda, 'data_criacao', 'valor_transacao', 'soma');
 
             if (transacoesChart) { // Destruir gráfico existente se já estiver presente
                 transacoesChart.destroy();
@@ -1107,7 +1059,7 @@ function renderizarGraficoTransacoes(usuario_id) {
                             title: { display: true, text: 'Valor em R$' }
                         },
                         x: {
-                            title: { display: true, text: 'Datas' }
+                            title: { display: true, text: 'Mês' }
                         }
                     }
                 }
@@ -1130,32 +1082,13 @@ function renderizarGraficoFluxoCaixaHistoricos() {
 
     const ctx = canvas.getContext('2d');
 
-    // Obter datas únicas em formato ISO primeiro (para ordenar corretamente depois)
-    const labelsISO = [...new Set([
-        ...depositosHistoricosData.map(d => new Date(d.data_criacao).toISOString().split('T')[0]),
-        ...saquesHistoricosData.map(d => new Date(d.data_criacao).toISOString().split('T')[0])
-    ])];
-
-    // Ordenar as datas corretamente
-    labelsISO.sort((a, b) => new Date(a) - new Date(b));
-
-    // Converter as datas ISO ordenadas para o padrão local brasileiro
-    const labels = labelsISO.map(isoDate => new Date(isoDate + 'T00:00:00Z').toLocaleDateString('pt-BR'));
-
-    // Calcula os valores de depósitos e saques para cada data
-    const valoresFluxoCaixa = labelsISO.map(isoLabel => {
-        const totalDepositos = depositosHistoricosData.reduce((acc, d) => {
-            const dataISO = new Date(d.data_criacao).toISOString().split('T')[0];
-            return dataISO === isoLabel ? acc + parseFloat(d.valor_deposito) : acc;
-        }, 0);
-
-        const totalSaques = saquesHistoricosData.reduce((acc, d) => {
-            const dataISO = new Date(d.data_criacao).toISOString().split('T')[0];
-            return dataISO === isoLabel ? acc + parseFloat(d.valor_saque) : acc;
-        }, 0);
-
-        return totalDepositos - totalSaques;
-    });
+    // Depósitos e saques são fluxos — o valor do mês é a soma; fluxo de caixa é a diferença.
+    // Os dois lados usam campos de valor diferentes (valor_deposito / valor_saque), então
+    // cada um é agrupado separado (mapa cru, por chave AAAA-MM) e combinado depois.
+    const mapaDepositos = PurgMonthly.agruparMapa(depositosHistoricosData, 'data_criacao', 'valor_deposito', 'soma');
+    const mapaSaques = PurgMonthly.agruparMapa(saquesHistoricosData, 'data_criacao', 'valor_saque', 'soma');
+    const { labels, valores: valoresFluxoCaixa } =
+        PurgMonthly.combinarMapas(mapaDepositos, mapaSaques, (deposito, saque) => deposito - saque);
 
     if (fluxoCaixaChart) { 
         fluxoCaixaChart.destroy();
@@ -1178,7 +1111,7 @@ function renderizarGraficoFluxoCaixaHistoricos() {
             maintainAspectRatio: false,
             scales: {
                 y: { beginAtZero: true, title: { display: true, text: 'Valor em R$' } },
-                x: { title: { display: true, text: 'Datas' } }
+                x: { title: { display: true, text: 'Mês' } }
             }
         }
     });

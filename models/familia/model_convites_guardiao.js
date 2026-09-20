@@ -26,7 +26,7 @@ class ConvitesGuardiaoModel {
     static async buscarPendentePorTuteladoEEmail(tutelado_id, email_convidado) {
         const [rows] = await pool.promise().execute(
             `SELECT * FROM familia_convites_guardiao
-             WHERE tutelado_id = ? AND email_convidado = ? AND status = 'pendente'
+             WHERE tutelado_id = ? AND email_convidado = ? AND status = 'pendente' AND expira_em > NOW()
              LIMIT 1`,
             [tutelado_id, email_convidado]
         );
@@ -83,6 +83,14 @@ class ConvitesGuardiaoModel {
             `UPDATE familia_convites_guardiao SET status = 'cancelado' WHERE token_convite = ?`,
             [token_convite]
         );
+    }
+
+    static async expirarConvitesVencidos() {
+        const [result] = await pool.promise().execute(
+            `UPDATE familia_convites_guardiao SET status = 'expirado'
+             WHERE status = 'pendente' AND expira_em < NOW()`
+        );
+        return result.affectedRows;
     }
 
 }

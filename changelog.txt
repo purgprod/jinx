@@ -1,3 +1,41 @@
+#jinx-develop-115 (2026-09-20):
+- Pix Automático (Efí): débito mensal da parcela de cada objetivo, com autorização única do usuário no banco (jornada 2):
+	- migrations/criar_pix_automatico.sql (novo): tabelas pix_automatico_recorrencias (UNIQUE de recorrência viva por objetivo), pix_automatico_cobrancas (UNIQUE por ciclo e por txid) e pix_automatico_eventos (trilha de auditoria); templates pix_auto_*; rotinas 19 e 20;
+	- services/efi_pix_automatico.js (novo): cliente do SDK (locrec, rec, cobr, webhooks sem mTLS); services/efi_pix.js exporta getEfi;
+	- services/pix_automatico_service.js (novo): regras (parcela > R$ 50, dia 01/10/15/20, valor integral da meta do mês, primeira cobrança ≥ 7 dias à frente), autorização, cancelamento, detalhes, criação das cobranças na janela de 10 a 2 dias antes do vencimento, sincronização, crédito atômico e idempotente (deposito + carteira + alocação no objetivo + taxa Lulu), divergência de valor/CPF nunca credita, convite por push, tudo com eventos e ticket de erro em falhas;
+	- models/pix_automatico/, controllers/pix_automatico/ (app, admin e webhooks), routes/route_pix_automatico.js (novo): webhook com segredo na URL + allowlist de IP + reconsulta do estado na Efí; endpoints /api/v1/pix-automatico/* e /api/admin/pix-automatico/*;
+	- controllers/rotinas/controller_pix_automatico_rotinas.js e cron.js: rotina diária 07:30 (criar cobranças) e a cada 30 min (sincronizar); no-op com PIX_AUTOMATICO_ATIVO != true;
+	- controllers/depositos/controller_webhook_pix_automatico_efi.js (antigo, sem uso): rota removida de routes/route_depositos.js;
+	- public/js/pix_automatico/ (novo), index.html, script.js, style.css, server.js: página "Pix Automático" no painel (saúde, recorrências, cobranças, eventos, registrar webhooks, convite);
+	- models/webhook/model_meta_vencida.js e model_verificar_metas_mensais.js: lembretes ignoram objetivos com Pix Automático ativo;
+- Meta vencida — Diluir/Alongar:
+	- services/objetivos_service.js: simularDiluicao, simularAlongamento, diluirMetasVencidas (inativa a meta vencida e soma o valor nas parcelas futuras), alongarMetasVencidas, alocarSaldoEmObjetivo (alocação dirigida), coletor de metas concluídas; correção da contagem em dobro do saldo pendente no recálculo (opção descontarPendenteDoBaseline);
+	- controllers/objetivos/controller_meta_vencida.js e routes/route_objetivos.js: GET com prévias, POST /diluir (nova lógica) e POST /alongar;
+	- models/objetivos/model_metas_escrita.js: cancelarMeta e atualizarInvestirEPontos;
+	- migrations/alterar_recalculos_motivo_meta_vencida.sql (novo): novos motivos no histórico de recálculos;
+- Pushes:
+	- services/push_service.js: enviarPushDepositoConfirmado — depósito que conclui meta manda UM push ("Depósito confirmado e meta atingida! ... meta 3/12"); usado no webhook Pix, Pix Automático e execução manual de depósito;
+	- push meta_vencida agora só para metas vencidas há mais de 10 dias (model_meta_vencida.js) e cron nos dias 11 e 25 (antes 10 e 25); textos de meta_vencida e meta_mensal_incompleta encurtados;
+	- removidos os pushes novo_objetivo e sem_objetivo (templates, envio na criação de objetivo, rotina nami-sem-objetivo, controller e model);
+	- destinos: objetivo_concluido -> Objetivos (a decisão aparece sobre ela), erro_resolvido -> Home;
+	- migrations/atualizar_push_templates_2026_09.sql (novo): registra os ajustes acima;
+- middleware/rate_limiters.js: limite do login/cadastro triplicado (10 -> 30 por 15 min por IP);
+- models/ranking/model_ranking.js, controllers/ranking/controller_ranking.js e route_ranking.js: getRankingResumido (top 3 + 2 acima + você + 2 abaixo, sempre 8) e rota /api/v1/ranking/resumo/:usuario_id;
+- .gitignore: .env.bak* (nunca versionar backups do .env);
+
+#jinx-develop-114 (retroativo: 2026-05-26 a 2026-09-19):
+- Sistema de tickets de erro: services/erros_service.js, models/erros/, controllers/erros/, controllers/admin/controller_admin_erros.js, controllers/webhook/controller_erros_ticket.js, middleware/errorAlert.js, migrations/criar_tabelas_erros_tickets.sql, routes/route_erros.js e painel (public/js/erros, erro_reporte.js); agrupamento por assinatura, aviso ao n8n na primeira ocorrência e push erro_resolvido ao resolver;
+- Push notifications e notificações: services/push_service.js, models/push/, controllers/endpoints/controller_push_token.js e controller_notificacoes.js, controllers/admin/controller_admin_push_templates.js, routes/route_push.js, migrations criar_tabela_push_*.sql, painel de push (public/js/push);
+- Onboarding/tour: models/onboarding/, controllers/endpoints/controller_onboarding.js, routes/route_onboarding.js, migrations/criar_onboarding_novo_usuario.sql;
+- Meta vencida e objetivo concluído: controllers/objetivos/controller_meta_vencida.js, model_meta_vencida_usuario.js, controller_objetivo_concluido.js, migrations/adicionar_decisao_pos_conclusao.sql, ajustes em models de objetivos/metas e nas rotinas Nami (nami-meta-vencida, meta mensal incompleta);
+- WhatsApp receptivo: rotina de lembrete (controller_lembrete_whatsapp.js, model_lembrete_whatsapp.js), registro do primeiro contato (model_whatsapp_contato.js, log-mensagem no webhook Nami), migrations adicionar_template_whatsapp.sql e adicionar_whatsapp_contato.sql, métricas no painel;
+- Resumo semanal: controller_resumo_semanal.js, route_resumo_semanal.js e ajustes em controller_nami_resumo_semanal.js;
+- Família: aprovação de saques (controller_saques_aprovacao.js, model_saques_aprovacao.js, migrations/adicionar_aprovacao_saque_familia.sql), log de acessos (controller_listar_acessos_log.js) e ajustes de permissões/convites/guardião;
+- Painel Jinx: dashboard (controller_admin_dashboard.js, model_admin_dashboard.js, public/js/dashboard), saúde dos usuários (controller_saude_usuarios.js, public/js/saude_usuarios), Chat IA (controller_chat_ia.js, chat_service.js, routes/route_chat.js), tokens de design e utilitários de gráfico;
+- Segurança (auditoria de 2026-08-09): middleware/auth.js com checkIsAdmin para todas as rotas do painel, separação de sessão de cliente x funcionário, rate limits (middleware/rate_limiters.js) e ajustes nos controllers de autenticação;
+- Ligas, sinistro, emblemas e Lulu: ajustes em controllers/rotinas (ligas.js, sinistro.js, manutenção de liga, pagamento de emblemas diário), data/liga_acesso_investimentos.js e logger/database;
+- Testes automatizados (__tests__/, jest.config.js) e migrations de suporte.
+
 #jinx-develop-113:
 - Correção da ordem de execução das rotinas diárias da Lulu: amortização e snapshot passaram a rodar imediatamente após o pagamento de assinaturas (id:8), antes da compra diária de Pins (id:11), evitando que saldos fiquem negativos:
 

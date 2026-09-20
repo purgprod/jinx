@@ -2,6 +2,7 @@ const express    = require('express');
 const router     = express.Router();
 const { body }   = require('express-validator');
 const authMiddleware    = require('../middleware/auth');
+const { authLimiter } = require('../middleware/rate_limiters');
 const BiometriaController = require('../controllers/endpoints/controller_biometria');
 
 // ─────────────────────────────────────────────────────────────
@@ -29,6 +30,7 @@ router.post(
 // Recebe o e-mail e retorna o desafio de autenticação
 router.post(
     '/api/v1/biometria/login/iniciar',
+    authLimiter,
     [
         body('email')
             .isEmail().withMessage('E-mail inválido')
@@ -40,6 +42,7 @@ router.post(
 // Verifica a assinatura do dispositivo e abre a sessão
 router.post(
     '/api/v1/biometria/login/concluir',
+    authLimiter,
     BiometriaController.loginConcluir
 );
 
