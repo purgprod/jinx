@@ -3,7 +3,7 @@ sistema: Jinx (backend Purg)
 repositorio: github.com/purgprod/jinx
 servidor: jinx.purg.com.br (este host)
 caminho: /root/dados/jinx
-versao_doc: 1.0
+versao_doc: 1.1
 atualizado_em: 2026-12-27
 mantido_por: agente de documentação (editar seção a seção; manter o cabeçalho atualizado)
 documentos_relacionados:
@@ -191,7 +191,7 @@ Inventário completo (285+ rotas): **[docs/ROTAS.md](ROTAS.md)**.
 | `/api/rotinas/*` | `cron.js` (localhost) e painel | `rotinasAuth` + `lockMiddleware` (uma execução por endpoint) | `route_rotinas` |
 | `/api/webhook/*` | n8n / Nami / Sona | `x-api-key` | `route_webhook` |
 | `/api/pix/webhook` | Efí (Pix recebido/enviado) | mTLS no nginx + token + reconsulta na Efí | `route_depositos` |
-| `/api/pix-automatico/webhook/:segredo` | Efí (Pix Automático) | segredo na URL + IP allowlist (opcional) + reconsulta | `route_pix_automatico` |
+| `/api/pix-automatico/webhook/:segredo` | Efí (Pix Automático) | mTLS obrigatório no nginx (desde 27/12/2026) + segredo na URL + IP allowlist (opcional) + reconsulta | `route_pix_automatico` |
 
 ## 9. Banco de dados
 
@@ -354,11 +354,11 @@ nginx (`/etc/nginx/sites-enabled/jinx.purg.com.br`): TLS, bloqueio de `/.env` e 
 - Migrações manuais, sem controle de versão aplicado.
 - `services/nubank_pix.js` e variáveis `NUBANK_*` sem uso.
 - `/api/v1/ranking/dados/:usuario_id` e `/api/v1/ranking/resumo/:usuario_id` não usam `verificarDono` **por design** (dados públicos do ranking). Qualquer campo novo nessas respostas precisa ser não sensível. (`/api/v1/familia/permissoes-proprias/:userId` ignora o parâmetro e usa a sessão.)
-- Pix Automático: mTLS ainda não obrigatório (`PIX_AUTOMATICO_WEBHOOK_ENFORCE_IP`).
-- Token do bot do Telegram na URL do workflow n8n "Nami - Alerta de Saque" (deveria ser credencial).
+- n8n: o workflow "Purg - Atendimento (cérebro na Sona)" ainda tem o token do bot do Telegram na URL do nó "Alerta Telegram Desconexão". Os demais 13 usam a credencial `Telegram - Bot Nami (alertas)`. Esse workflow não pode ser regravado pela API sem perder `binaryMode: separate`: a troca tem que ser feita pela tela do n8n.
 
 ## 20. Histórico deste documento
 
 | Data | Versão | Alteração |
 |---|---|---|
 | 2026-12-27 | 1.0 | Criação a partir do código (branch develop-116) |
+| 2026-12-27 | 1.1 | mTLS obrigatório no webhook do Pix Automático; alertas do n8n com credencial do Telegram |

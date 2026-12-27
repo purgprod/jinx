@@ -5,3 +5,7 @@ logs/
 *.log
 certs/
 .env.bak*
+
+# scripts temporários de sessão
+consulta_*_tmp*.js
+patch_jinx_*.py

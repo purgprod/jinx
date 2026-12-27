@@ -264,7 +264,7 @@ Proteção de router: **checkAuthenticated (router.use)**
 | POST | `/api/v1/onboarding/reiniciar` | checkAuthenticated | OnboardingController.reiniciar |
 
 ## `routes/route_pix_automatico.js` (18)
-Proteção de router: `/api/v1/pix-automatico` → checkAuthenticated; `/api/admin/pix-automatico` → checkIsAdmin; `/api/pix-automatico/webhook/:segredo` → segredo na URL (`PIX_AUTOMATICO_WEBHOOK_SECRET`) + allowlist de IP opcional.
+Proteção de router: `/api/v1/pix-automatico` → checkAuthenticated; `/api/admin/pix-automatico` → checkIsAdmin; `/api/pix-automatico/webhook/:segredo` → mTLS obrigatório no nginx + segredo na URL (`PIX_AUTOMATICO_WEBHOOK_SECRET`) + allowlist de IP opcional.
 
 | Método | Caminho | Middleware | Controller.handler |
 |---|---|---|---|
