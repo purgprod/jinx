@@ -8,17 +8,24 @@
 'use strict';
 
 const logger = require('../logger');
-const { getEfi } = require('./efi_pix');
+const { comTokenValido } = require('./efi_pix');
 
 function extrairDetalhe(e) {
     if (!e) return 'erro desconhecido';
-    return e.detail || e.mensagem || e.error_description || e.message || (typeof e === 'string' ? e : JSON.stringify(e).slice(0, 300));
+    // A Efí devolve a causa real em `violacoes` (propriedade + razão); sem isso o log só mostra o título genérico.
+    const violacoes = Array.isArray(e.violacoes) && e.violacoes.length
+        ? ' | violações: ' + e.violacoes.map((v) => `${v.propriedade || '?'}: ${v.razao || v.mensagem || JSON.stringify(v)}`).join('; ')
+        : '';
+    const base = e.detail || e.mensagem || e.error_description || e.message || (typeof e === 'string' ? e : JSON.stringify(e).slice(0, 300));
+    return base + violacoes;
 }
 
 async function chamar(nome, fn) {
     const inicio = Date.now();
     try {
-        const r = await fn(getEfi());
+        // comTokenValido: se o token da Efí venceu, recria a conexão e tenta de novo
+        // (antes isso falhava ~40x por dia na sincronização — "Expired access token").
+        const r = await comTokenValido(fn);
         logger.info(`[EfiPixAuto] ${nome} ok (${Date.now() - inicio}ms)`);
         return r;
     } catch (e) {
@@ -66,12 +73,15 @@ const EfiPixAutomatico = {
     },
 
     /** PUT com txid nosso: idempotente — repetir a chamada não duplica a cobrança. */
-    criarCobranca({ txid, idRec, valor, dataVencimento, infoAdicional }) {
+    criarCobranca({ txid, idRec, valor, dataVencimento, infoAdicional, devedor }) {
+        // A Efí exige o bloco `devedor` (endereço + e-mail) na cobrança — sem ele a requisição é
+        // recusada como "não respeita o schema" (causa do ERRO_CRIACAO de 05/10/2026).
         const body = {
             idRec,
             infoAdicional,
             calendario: { dataDeVencimento: dataVencimento },
             valor: { original: valor },
+            devedor,
             ajusteDiaUtil: true,
         };
         const rec = recebedor();
@@ -85,6 +95,17 @@ const EfiPixAutomatico = {
 
     cancelarCobranca(txid) {
         return chamar('cancelarCobranca', (efi) => efi.pixUpdateAutomaticCharge({ txid }, { status: 'CANCELADA' }));
+    },
+
+    /**
+     * Pede à Efí uma nova tentativa de débito de uma cobrança cuja tentativa
+     * anterior não liquidou (POST /v2/cobr/:txid/retentativa/:data). Só vale
+     * pra cobrança criada com politicaRetentativa PERMITE_3R_7D: até 3 novas
+     * tentativas, em até 7 dias corridos depois do vencimento. `data` =
+     * 'YYYY-MM-DD' do dia em que o banco do pagador deve tentar debitar.
+     */
+    solicitarRetentativa(txid, data) {
+        return chamar('solicitarRetentativa', (efi) => efi.pixRetryRequestAutomaticCharge({ txid, data }));
     },
 
     /**

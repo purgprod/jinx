@@ -70,4 +70,20 @@ const erroReportarLimiter = rateLimit({
     validate: { keyGeneratorIpFallback: false },
 });
 
-module.exports = { authLimiter, recuperacaoSenhaLimiter, erroReportarLimiter };
+// Tentativas ERRADAS de login por conta (e-mail), de qualquer IP. O limite
+// por IP sozinho não segura força bruta distribuída (trocar de IP é trivial,
+// ainda mais em IPv6) — e contas que usaram o fluxo antigo de recuperação
+// podem ter ficado com senha de 6 dígitos. 10 erros / 15 min por e-mail
+// torna adivinhar inviável. Login certo não conta (skipSuccessfulRequests).
+const loginPorContaLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    skipSuccessfulRequests: true,
+    message: { success: false, message: 'Muitas tentativas de login nesta conta. Tente novamente em 15 minutos ou use "Esqueci minha senha".' },
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `conta:${String(req.body?.email || '').trim().toLowerCase()}`,
+    validate: { keyGeneratorIpFallback: false },
+});
+
+module.exports = { authLimiter, recuperacaoSenhaLimiter, erroReportarLimiter, loginPorContaLimiter };

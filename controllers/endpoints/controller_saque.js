@@ -12,9 +12,14 @@ const SolicitacaoSaqueModel           = require('../../models/endpoints/model_sa
 const AtualizarCarteiraSaqueModel     = require('../../models/endpoints/model_atualizar_saldo_carteira');
 const DadosCadastraisModel            = require('../../models/endpoints/model_dados_cadastrais');
 const AtualizarSaqueE2eModel          = require('../../models/saques/model_saque_atualizar_e2e');
+const SolicitacaoCancelamentoSaqueModel = require('../../models/endpoints/model_saque_registro_cancelamento');
 
 // Serviço Efí Bank — envio automático do Pix ao usuário após deduções
 const { enviarPix } = require('../../services/efi_pix');
+
+// Aviso no Telegram (via n8n) sempre que um saque é solicitado
+const { enviarAlertaSaque } = require('../../services/saque_alerta_service');
+const { formatarValorReais } = require('../../services/formatacao_service');
 
 const { withTransaction } = require('../../database/transaction');
 
@@ -107,6 +112,16 @@ function balancearVendas(tokensUsuario, totalTokensParaVender) {
 
 const PRECO_TOKEN_FIXO = 0.01;
 
+// Trava por usuário: só um saque em processamento por vez. Antes, dois
+// pedidos simultâneos passavam juntos pela checagem de "saque pendente",
+// liam o mesmo saldo e os dois debitavam/enviavam Pix (gasto duplo). O Jinx
+// roda num processo só (systemd jinx.service, sem cluster) — se um dia
+// rodar em mais de um processo, essa trava sozinha não basta; a checagem
+// de saldo travado na transação (ETAPA 8) continua protegendo.
+const saquesEmAndamento = new Set();
+
+class SaldoMudouError extends Error {}
+
 const SaqueController = {
     async executeSaque(req, res) {
         const { id } = req.params;
@@ -141,6 +156,13 @@ const SaqueController = {
         }
 
         logger.info('Iniciando processo de saque', { userId: id, amount: amountStr });
+
+        const chaveTrava = String(id);
+        if (saquesEmAndamento.has(chaveTrava)) {
+            logger.warn('Saque bloqueado: já existe um saque deste usuário sendo processado agora', { userId: id });
+            return res.status(429).json({ error: 'Já existe um saque sendo processado. Aguarde alguns segundos e confira seu extrato.' });
+        }
+        saquesEmAndamento.add(chaveTrava);
 
         try {
             // ETAPA 0 – Verificação de Idempotência/Estado Pendente
@@ -191,6 +213,17 @@ const SaqueController = {
                 const solicitacao = await SolicitacaoSaqueModel.insertSolicitacao(id, amountStr, chavePixValue);
                 saqueId = solicitacao.insertId;
                 logger.info(`Solicitação registrada. ID: ${saqueId}`);
+
+                const nomeUsuario = dadosCadastrais.apelido || dadosCadastrais.nome_completo || `usuário ${id}`;
+                await enviarAlertaSaque(
+                    `💸 *Saque solicitado*\n\n` +
+                    `ID: ${id}\n` +
+                    `Usuário: ${nomeUsuario}\n` +
+                    `Pix: ${chavePixValue}\n` +
+                    `Valor: R$ ${formatarValorReais(amountStr)}\n` +
+                    `Saque ID: #${saqueId}\n` +
+                    `Status: 🟡 Pendente`
+                );
             } catch (errRegister) {
                 logger.error('Erro ao persistir solicitação de saque', { userId: id, err: errRegister });
                 return res.status(500).json({ error: 'Erro interno ao registrar solicitação.' });
@@ -237,6 +270,15 @@ const SaqueController = {
             let alertaObjetivos = null;
             try {
                 await withTransaction(async (conn) => {
+                    // Saldo travado: se mudou desde a leitura da ETAPA 1 (outra
+                    // movimentação no meio — depósito, rendimento, outro saque),
+                    // aborta em vez de gravar um saldo calculado em cima de
+                    // valor velho (sobrescreveria a outra movimentação).
+                    const [travada] = await conn.execute('SELECT saldo FROM carteiras WHERE usuario_id = ? FOR UPDATE', [id]);
+                    if (!travada.length || decimalToBigInt(String(travada[0].saldo ?? '0')) !== decimalToBigInt(saldoOriginal)) {
+                        throw new SaldoMudouError('Saldo mudou durante o saque');
+                    }
+
                     // ETAPA 6 – Registro de Transações (Ledger)
                     for (const venda of planoVenda) {
                         const valorTransacao = venda.qtd_vender * PRECO_TOKEN_FIXO;
@@ -259,9 +301,14 @@ const SaqueController = {
 
                         const isEMB = tokenInfoUsuario?.risco === 'EMB';
                         if (!isEMB) {
-                            const tokenInfoPurg = tokensPurgatorio.find(t => t.token_id === venda.token_id);
-                            const novaQtdPurg = Number(tokenInfoPurg?.quantidade_tokens ?? 0) + venda.qtd_vender;
-                            await MoverPinsModel.removerPinsUsuario(venda.token_id, 1, novaQtdPurg, conn);
+                            // Incremento RELATIVO na conta-tesouro (usuario 1):
+                            // ela é compartilhada entre todos os usuários — gravar
+                            // "quantidade lida antes + venda" fazia dois saques
+                            // simultâneos de usuários diferentes perderem pins.
+                            await conn.execute(
+                                'UPDATE usuario_tokens SET quantidade_tokens = quantidade_tokens + ? WHERE token_id = ? AND usuario_id = 1',
+                                [venda.qtd_vender, venda.token_id]
+                            );
                         }
                     }
 
@@ -284,6 +331,18 @@ const SaqueController = {
                     }
                 });
             } catch (errTx) {
+                // A solicitação foi registrada antes da transação (ETAPA 3) —
+                // sem cancelar, ela ficaria "Processando" pra sempre e
+                // bloquearia novos saques do usuário.
+                try {
+                    await SolicitacaoCancelamentoSaqueModel.cancelarSolicitacao(saqueId, 'Cancelado automaticamente: falha ao debitar (nenhum valor foi descontado).');
+                } catch (errCancel) {
+                    logger.error('Falha ao cancelar solicitação de saque após rollback', { userId: id, saqueId, err: errCancel.message });
+                }
+                if (errTx instanceof SaldoMudouError) {
+                    logger.warn('Saque abortado: saldo mudou durante o processamento (movimentação concorrente)', { userId: id, saqueId });
+                    return res.status(409).json({ error: 'Seu saldo foi atualizado enquanto o saque era processado. Nada foi descontado — tente novamente.' });
+                }
                 logger.error('Erro na transação de débito/tokens — rollback executado', { userId: id, err: errTx });
                 return res.status(500).json({ error: 'Erro ao processar débito do saque. Nenhuma alteração foi salva.' });
             }
@@ -350,6 +409,8 @@ const SaqueController = {
         } catch (err) {
             logger.error('Erro não tratado no fluxo de saque', { userId: id, err });
             return res.status(500).json({ error: 'Erro interno ao processar saque.' });
+        } finally {
+            saquesEmAndamento.delete(chaveTrava);
         }
     }
 };

@@ -11,8 +11,10 @@
 const logger = require('../../logger');
 const BuscarSaqueParaEnvioModel   = require('../../models/saques/model_saque_buscar_para_envio');
 const ExecutarSolicitacaoModel    = require('../../models/saques/model_saque_registro_executado');
+const DadosCadastraisModel        = require('../../models/endpoints/model_dados_cadastrais');
 const { enviarPushTemplate }      = require('../../services/push_service');
 const { formatarValorReais }      = require('../../services/formatacao_service');
+const { enviarAlertaSaque }       = require('../../services/saque_alerta_service');
 
 const ExecutarSaqueController = {
     async execute(req, res) {
@@ -44,6 +46,17 @@ const ExecutarSaqueController = {
                 } catch (err) {
                     logger.error('[Push] Falha ao enviar notificação de saque confirmado', { userId: id, erro: err.message });
                 }
+                const dadosCadastrais = await DadosCadastraisModel.getDadosCadastrais(id);
+                const nomeUsuario = dadosCadastrais?.apelido || dadosCadastrais?.nome_completo || `usuário ${id}`;
+                await enviarAlertaSaque(
+                    `💸 *Saque solicitado*\n\n` +
+                    `ID: ${id}\n` +
+                    `Usuário: ${nomeUsuario}\n` +
+                    `Pix: ${saque.chave_pix}\n` +
+                    `Valor: R$ ${formatarValorReais(saque.valor_saque)}\n` +
+                    `Saque ID: #${saque.id}\n` +
+                    `Status: 🟢 Pago`
+                );
             });
 
             return res.status(200).json({

@@ -19,7 +19,7 @@ const gerarTemplateSenha = (novaSenha) => {
         </h2>
         
         <p style="color: #666666; font-size: 14px; line-height: 1.6; margin-bottom: 30px; font-weight: 400; font-family: 'Poppins', sans-serif;">
-          Foi solicitada uma nova senha de acesso. Use o código abaixo para entrar no sistema.
+          Foi solicitada a redefinição da sua senha de acesso. Digite o código abaixo no app para criar uma nova senha. O código vale por 15 minutos. Se não foi você, ignore este e-mail — sua senha atual continua a mesma.
         </p>
         
         <div style="background-color: #f0f0f0; border: 1px dashed #32d957; border-radius: 16px; padding: 30px; margin-bottom: 30px;">

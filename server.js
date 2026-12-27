@@ -15,6 +15,7 @@ const route_usuarios = require('./routes/route_usuarios');
 const route_ecossistema = require('./routes/route_ecossistema');
 const route_rotinas = require('./routes/route_rotinas');
 const route_assinaturas = require('./routes/route_assinaturas');
+const route_financeiro = require('./routes/route_financeiro');
 const route_emblemas = require('./routes/route_emblemas');
 const route_saques = require('./routes/route_saques');
 const route_depositos  = require('./routes/route_depositos');
@@ -23,6 +24,7 @@ const route_biometria  = require('./routes/route_biometria');
 const route_objetivos  = require('./routes/route_objetivos');
 const route_ranking    = require('./routes/route_ranking');
 const route_lulu       = require('./routes/route_lulu');
+const route_analytics   = require('./routes/route_analytics');
 const route_pix_automatico = require('./routes/route_pix_automatico');
 const route_admin            = require('./routes/route_admin');
 const route_senha_negociacao = require('./routes/route_senha_negociacao');
@@ -120,6 +122,12 @@ redisClient.connect()
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
+// Grava o uso de cada usuário autenticado pra "replay" de bugs reais —
+// precisa vir depois do express.json() (usa req.body) e depois da session
+// (usa req.session.user). Ver middleware/replay_recorder.js.
+const { replayRecorderMiddleware } = require('./middleware/replay_recorder');
+app.use(replayRecorderMiddleware);
+
 // Middleware para verificar se o usuário está autenticado (retorna JSON 401 — usado por chamadas AJAX)
 const isAuthenticated = (req, res, next) => {
     if (req.session.user) {
@@ -164,12 +172,16 @@ app.use((req, res, next) => {
     if (!logger.isDebugEnabled()) return next();
 
     const body  = req.body  && Object.keys(req.body).length  ? JSON.stringify(sanitizarLog(req.body))  : '—';
-    const query = req.query && Object.keys(req.query).length ? JSON.stringify(req.query) : '—';
+    const query = req.query && Object.keys(req.query).length ? JSON.stringify(sanitizarLog(req.query)) : '—';
     logger.debug(`[REQ] ${req.method} ${req.url} | body: ${body} | query: ${query}`);
 
     const _json = res.json.bind(res);
     res.json = function (data) {
-        logger.debug(`[RES] ${req.method} ${req.url} → ${res.statusCode} | ${JSON.stringify(data).substring(0, 500)}`);
+        // Replacer (não sanitizarLog) porque a resposta pode ter os campos
+        // sensíveis aninhados — ex: um usuário dentro de uma lista.
+        let corpo;
+        try { corpo = JSON.stringify(data, (k, v) => (CAMPOS_SENSIVEIS.includes(k) && v ? '***' : v)) || ''; } catch { corpo = '[não serializável]'; }
+        logger.debug(`[RES] ${req.method} ${req.url} → ${res.statusCode} | ${corpo.substring(0, 500)}`);
         return _json(data);
     };
 
@@ -178,7 +190,7 @@ app.use((req, res, next) => {
 
 // --- ENDPOINTS DE AUTENTICAÇÃO ---
 
-app.post('/auth/login/jinx', loginLimiter, (req, res, next) => {
+app.post('/auth/login/jinx', loginLimiter, require('./middleware/rate_limiters').loginPorContaLimiter, (req, res, next) => {
     logger.info('Login attempt received');
     next();
 }, controller_autenticacao_jinx.login);
@@ -220,6 +232,8 @@ const rotasSPA = [
     '/ranking',
     '/saude-usuarios',
     '/lulu',
+    '/analytics-financeiro',
+    '/analytics-aquisicao',
     '/pix-automatico',
     '/chat-ia',
     '/familia',
@@ -241,6 +255,7 @@ app.use('/', route_usuarios);
 app.use('/', route_ecossistema);
 app.use('/', route_rotinas);
 app.use('/', route_assinaturas);
+app.use('/', route_financeiro);
 app.use('/', route_emblemas);
 app.use('/', route_saques);
 app.use('/', route_depositos);
@@ -249,6 +264,7 @@ app.use('/', route_endpoints);
 app.use('/', route_objetivos);
 app.use('/', route_ranking);
 app.use('/', route_lulu);
+app.use('/', route_analytics);
 app.use('/', route_pix_automatico);
 app.use('/', route_admin);
 app.use('/', route_senha_negociacao);
@@ -267,6 +283,16 @@ app.use(errorAlertMiddleware);
 // Iniciar o servidor
 const server = app.listen(port, () => {
     logger.info(`Servidor rodando em http://localhost:${port}`);
+
+    // Catch-up automático das rotinas da madrugada + aviso no Telegram de
+    // que o servidor voltou (ver controllers/rotinas/startup_catchup.js).
+    // Roda em background, não pode atrasar/bloquear o boot do servidor.
+    setTimeout(() => {
+        const { verificarERodarRotinasPendentes } = require('./controllers/rotinas/startup_catchup');
+        verificarERodarRotinasPendentes().catch((err) => {
+            logger.error('Erro no catch-up automático de startup:', err.message);
+        });
+    }, 3000); // pequeno delay pra garantir que as rotas já estão todas registradas
 });
 
 server.on('error', (err) => {

@@ -132,13 +132,22 @@ const PixAutomaticoModel = {
         return r.affectedRows === 1;
     },
 
+    /** true se já existe evento `tipo` pra cobrança — evita alerta/ação repetida a cada sincronização. */
+    async existeEventoDaCobranca(cobrancaId, tipo) {
+        const rows = await run('SELECT 1 FROM pix_automatico_eventos WHERE cobranca_id = ? AND tipo = ? LIMIT 1', [cobrancaId, tipo]);
+        return rows.length > 0;
+    },
+
     async atualizarObservacaoCobranca(id, { statusEfi, tentativas }) {
         await run('UPDATE pix_automatico_cobrancas SET status_efi = COALESCE(?, status_efi), tentativas = COALESCE(?, tentativas) WHERE id = ?', [statusEfi ?? null, tentativas ?? null, id]);
     },
 
     // ─── Suporte à cobrança mensal ──────────────────────────────────────────
     async buscarUsuario(usuarioId) {
-        const rows = await run('SELECT usuario_id, cpf, nome_completo, status_ativo FROM users WHERE usuario_id = ? LIMIT 1', [usuarioId]);
+        const rows = await run(
+            `SELECT usuario_id, cpf, nome_completo, status_ativo, email, cep, cidade, estado,
+                    logradouro, numero_da_rua, bairro
+             FROM users WHERE usuario_id = ? LIMIT 1`, [usuarioId]);
         return rows[0] || null;
     },
 

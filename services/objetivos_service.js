@@ -35,6 +35,7 @@ const { enviarPushTemplate } = require('./push_service');
 // ---------------------------------------------------------------------------
 const SCALE   = 8;
 const TEN_POW = 10n ** BigInt(SCALE);
+const UM_CENTAVO = TEN_POW / 100n;
 
 function decimalToBigInt(value) {
     if (value === null || value === undefined) return 0n;
@@ -166,7 +167,9 @@ async function _alocarNasMetas(conn, metas, valorBig, usuarioId, concederPontos 
 
         await MetasEscrita.atualizarSaldoMeta(meta.id, novoSaldo, conn);
 
-        if (saldoAtualBig + adicionar >= alvoMetaBig) {
+        // Falta menos de 1 centavo = meta paga (fração de centavo não dá pra
+        // pagar via PIX e deixava a meta "vencida com R$ 0,00" pra sempre).
+        if (alvoMetaBig - (saldoAtualBig + adicionar) < UM_CENTAVO) {
             await MetasEscrita.concluirMeta(meta.id, conn);
             if (aoConcluirMeta) aoConcluirMeta(meta);
             if (concederPontos) {
@@ -560,6 +563,7 @@ async function recalcularMetasObjetivo(conn, usuarioId, objetivo, novoValorAlvo,
     let baselineBig;
     let saldoPendenteBig = 0n;
     let numeroInicio;
+    let pontosMetaPreservada = 0; // Caso B: a 1ª meta fica intacta com os pontos dela
 
     // Resgatar saldo de metas já inativas (resíduo de recálculos anteriores) e zerá-las
     const todasAsMetas = await MetasLeitura.buscarTodasMetas(objetivo.objetivo_id, conn);
@@ -600,6 +604,7 @@ async function recalcularMetasObjetivo(conn, usuarioId, objetivo, novoValorAlvo,
 
         if (primeiraMeta) {
             baselineBig  = decimalToBigInt(String(primeiraMeta.objetivo_investir));
+            pontosMetaPreservada = Number(primeiraMeta.objetivo_pontos) || 0;
             numeroInicio = Number(primeiraMeta.objetivo_numero) + 1;
             // Antes era hardcoded "1" — assumia que a primeira meta ativa
             // sempre tem número 1, o que é verdade em toda chamada normal
@@ -635,7 +640,30 @@ async function recalcularMetasObjetivo(conn, usuarioId, objetivo, novoValorAlvo,
 
     // Pontos já ganhos nas concluídas → restantes redistribuídos nas novas metas
     const pontosJaGanhos  = completadas.reduce((sum, m) => sum + Number(m.objetivo_pontos), 0);
-    const pontosRestantes = Math.max(0, Number(novosPontosTotal) - pontosJaGanhos);
+
+    // Edição manual: o total acompanha o VALOR (ver calcularPontosTotalEdicao).
+    // Início (nada concluído e o saldo parado não completa nenhuma meta nova):
+    // editar equivale a cancelar e criar de novo → regra da criação, 40/meta.
+    let pontosRestantes;
+    if (opcoes.pontosPorValorAdicionado && ehInicioDoObjetivo({
+        metasConcluidas: completadas.length,
+        saldoPendente:   saldoPendenteBig,
+        parcela:         parcelaBig,
+    })) {
+        pontosRestantes  = novoPrazo * PONTOS_POR_META;
+        novosPontosTotal = pontosMetaPreservada + pontosRestantes;
+    } else {
+        if (opcoes.pontosPorValorAdicionado) {
+            novosPontosTotal = calcularPontosTotalEdicao({
+                pontosTotalAtual: Number(objetivo.objetivo_pontos_total),
+                valorAtual:       Number(objetivo.objetivo_valor_total),
+                novoValorAlvo,
+                novoPrazo,
+                pontosJaGanhos,
+            });
+        }
+        pontosRestantes = Math.max(0, Number(novosPontosTotal) - pontosJaGanhos);
+    }
 
     // Data de início das novas metas: por padrão, mês seguinte à última meta
     // CONCLUÍDA (fonte confiável — nunca foi corrompida por um recálculo
@@ -1080,7 +1108,48 @@ async function sincronizarPontosUsuario(usuarioId) {
     return permanentes + pontosVolateis + indicacao;
 }
 
+/**
+ * Total de pontos de um objetivo depois de uma edição manual (prazo/alvo).
+ *
+ * Pontos acompanham o DINHEIRO, não a quantidade de metas:
+ *   - Só prazo mudou → total igual. Esticar o prazo deixa as metas menores e
+ *     o saldo pendente (realocado com pontos no recálculo) completaria mais
+ *     metas sem depósito novo — era o abuso que motivou travar o total.
+ *   - Alvo aumentou → soma pontos pelo valor a mais, na MESMA taxa
+ *     pontos/R$ que o objetivo já tinha. Sem isso quem aumenta o alvo de
+ *     verdade vê cada meta valer cada vez menos (caso real: Luan, 40 → 12).
+ *   - Teto: o acréscimo nunca leva o total acima de 40 por meta (regra da
+ *     criação) contando as concluídas + as novas.
+ */
+const PONTOS_POR_META = 40;
+
+/**
+ * O objetivo ainda está no "começo"? Nenhuma meta concluída e o saldo que
+ * seria realocado (BigInt, mesma escala de decimalToBigInt) não completa nem
+ * uma meta nova. Aí o recálculo não tem como dar ponto sem depósito novo —
+ * o abuso depende justamente do saldo parado completando metas menores —,
+ * então a edição pode seguir a regra da criação (40 por meta). Caso real:
+ * Luan tinha só R$ 1,00 quando aumentou o alvo.
+ */
+function ehInicioDoObjetivo({ metasConcluidas, saldoPendente, parcela }) {
+    return Number(metasConcluidas) === 0 && BigInt(saldoPendente) < BigInt(parcela);
+}
+
+function calcularPontosTotalEdicao({ pontosTotalAtual, valorAtual, novoValorAlvo, novoPrazo, pontosJaGanhos }) {
+    const atual      = Math.max(0, Number(pontosTotalAtual) || 0);
+    const valorAnt   = Number(valorAtual) || 0;
+    const valorAdd   = Number(novoValorAlvo) - valorAnt;
+    if (!(valorAdd > 0) || !(valorAnt > 0)) return atual;
+
+    const acrescimo  = Math.floor(valorAdd * (atual / valorAnt));
+    const teto       = Number(pontosJaGanhos || 0) + Number(novoPrazo) * PONTOS_POR_META;
+    const folga      = Math.max(0, teto - atual);
+    return atual + Math.min(acrescimo, folga);
+}
+
 module.exports = {
+    calcularPontosTotalEdicao,
+    ehInicioDoObjetivo,
     alocarSaldoEntreObjetivos,
     alocarSaldoEmObjetivo,
     deduzirSaldoObjetivos,

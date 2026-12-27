@@ -53,7 +53,7 @@ const EditarObjetivoController = {
             const saldoAtual = Number(objetivo.saldo_alocado_total ?? 0);
             const mudouPrazo = novoPrazo     !== objetivo.objetivo_numero_total;
             const mudouValor = novoValorAlvo !== valorAtual;
-            const motivo     = mudouValor ? 'alteracao_valor' : mudouPrazo ? 'alteracao_prazo' : null;
+            const motivo     = mudouValor ? 'alteracao_alvo' : mudouPrazo ? 'alteracao_prazo' : null;
 
             // Quando só o prazo muda, valida parcela antes de entrar na transação.
             // Quando o valor muda, o service recalcularMetasObjetivo faz essa validação.
@@ -77,11 +77,13 @@ const EditarObjetivoController = {
 
             await withTransaction(async (conn) => {
                 if (motivo) {
-                    // Recalcula metas redistribuindo saldo e pontos proporcionalmente
+                    // Recalcula metas redistribuindo saldo e pontos. Prazo sozinho
+                    // não muda o total; aumento de alvo soma pontos na mesma
+                    // taxa pontos/R$ (ver calcularPontosTotalEdicao no service).
                     await recalcularMetasObjetivo(
                         conn, usuarioId, objetivo,
                         novoValorAlvo, novoPrazo, Number(objetivo.objetivo_pontos_total),
-                        motivo
+                        motivo, { pontosPorValorAdicionado: true }
                     );
                 } else {
                     // Apenas atualiza a descrição (sem recálculo)

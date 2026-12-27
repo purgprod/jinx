@@ -10,19 +10,23 @@ const SolicitacaoCancelamentoDepositoModel = {
      * * @param {number|string} depositoId - ID primário do deposito.
      * @param {string} motivo - Texto descrevendo a razão do cancelamento.
      */
-    async cancelarSolicitacao(depositoId, motivo) {
+    // usuarioId: dono obrigatório do depósito (cliente cancelando o próprio).
+    // null = sem filtro de dono (só pra funcionário no painel Jinx). Ver
+    // model_saque_registro_cancelamento.js — mesma falha, mesma correção.
+    async cancelarSolicitacao(depositoId, motivo, usuarioId = null) {
         const query = `
-            UPDATE depositos 
-            SET 
+            UPDATE depositos
+            SET
                 status_deposito = 'Cancelado',
                 motivo = ?
-            WHERE id = ? 
-            AND status_deposito = 'Processando';
+            WHERE id = ?
+            AND status_deposito = 'Processando'
+            AND (? IS NULL OR usuario_id = ?);
         `;
 
         return new Promise((resolve, reject) => {
             // A ordem no array deve seguir estritamente a ordem dos placeholders '?' na query
-            connection.query(query, [motivo, depositoId], (error, results) => {
+            connection.query(query, [motivo, depositoId, usuarioId, usuarioId], (error, results) => {
                 if (error) {
                     logger.error(`[Model Deposito] Erro ao cancelar deposito ID ${depositoId}:`, error);
                     return reject(new Error('Erro interno ao atualizar o status do deposito.'));

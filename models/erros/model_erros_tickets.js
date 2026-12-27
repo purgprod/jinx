@@ -11,7 +11,62 @@ async function query(sql, params) {
     return rows;
 }
 
+// Replay atrelado a cada ocorrência = eventos de replay_eventos do MESMO
+// usuário dentro dessa janela em volta do erro (o que ele fez antes + a
+// requisição que falhou + uma eventual nova tentativa logo depois). Por
+// janela e não por id porque o replay_recorder grava a requisição DEPOIS
+// da resposta — no momento em que o ticket é registrado, a requisição que
+// falhou ainda não está na tabela. Mesma janela usada pela limpeza de 7
+// dias (controllers/rotinas/cron.js) pra não apagar replay de ticket
+// aberto, e pelo scripts/replay_runner.js --ticket.
+const REPLAY_JANELA_ANTES_MIN  = 30;
+const REPLAY_JANELA_DEPOIS_MIN = 2;
+// Depois de resolvido, o replay do ticket ainda fica guardado esse tempo
+// (pra conferir se a correção funcionou) antes de voltar pra regra de 7 dias.
+const REPLAY_RETENCAO_POS_RESOLUCAO_DIAS = 30;
+
 const ErrosTicketsModel = {
+    REPLAY_JANELA_ANTES_MIN,
+    REPLAY_JANELA_DEPOIS_MIN,
+    REPLAY_RETENCAO_POS_RESOLUCAO_DIAS,
+
+    async buscarOcorrenciaPorId(ocorrenciaId) {
+        const rows = await query(`SELECT * FROM erros_ocorrencias WHERE id = ?`, [ocorrenciaId]);
+        return rows[0] || null;
+    },
+
+    /** Ocorrência mais recente do ticket que tenha usuário (sem usuário não há replay). */
+    async buscarUltimaOcorrenciaComUsuario(ticketId) {
+        const rows = await query(
+            `SELECT * FROM erros_ocorrencias
+             WHERE ticket_id = ? AND usuario_id IS NOT NULL
+             ORDER BY criado_em DESC LIMIT 1`,
+            [ticketId]
+        );
+        return rows[0] || null;
+    },
+
+    /**
+     * Passo a passo do que o usuário fez em volta de uma ocorrência.
+     * `ate` opcional corta a janela antes do fim (o n8n recebe o replay no
+     * momento do erro, quando o "depois" ainda nem aconteceu).
+     */
+    async buscarReplayDaOcorrencia({ usuario_id, criado_em }, { completo = false } = {}) {
+        if (!usuario_id) return [];
+        const campos = completo
+            ? 'id, criado_em, metodo, rota, status_code, body_request, body_response'
+            : 'id, criado_em, metodo, rota, status_code, body_request';
+        return query(
+            `SELECT ${campos}
+             FROM replay_eventos
+             WHERE usuario_id = ?
+               AND criado_em BETWEEN ? - INTERVAL ${REPLAY_JANELA_ANTES_MIN} MINUTE
+                                 AND ? + INTERVAL ${REPLAY_JANELA_DEPOIS_MIN} MINUTE
+             ORDER BY criado_em ASC, id ASC`,
+            [usuario_id, criado_em, criado_em]
+        );
+    },
+
     async buscarTicketAbertoPorAssinatura(assinatura) {
         const rows = await query(
             `SELECT id FROM erros_tickets WHERE assinatura = ? AND status = 'aberto' LIMIT 1`,

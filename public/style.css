@@ -469,7 +469,7 @@ body.fade-out {
     margin-bottom: 20px;
 }
 
-#dashboardButton, #usuariosButton, #configButton, #resultadosButton, #pinsButton, #ecossistemaButton, #receitasButton, #rotinasButton, #assinaturasButton, #emblemasButton, #rankingButton, #luluButton, #pixAutomaticoButton, #errosButton, #chatIaButton, #saquesButton, #depositosButton, #familiaButton, #pushButton, #adminButton, #saudeUsuariosButton {
+#dashboardButton, #usuariosButton, #configButton, #resultadosButton, #pinsButton, #ecossistemaButton, #receitasButton, #rotinasButton, #assinaturasButton, #emblemasButton, #rankingButton, #luluButton, #analyticsFinanceiroButton, #analyticsAquisicaoButton, #pixAutomaticoButton, #errosButton, #chatIaButton, #saquesButton, #depositosButton, #familiaButton, #pushButton, #adminButton, #saudeUsuariosButton {
     display: flex;
     align-items: center;
     width: 100%;
@@ -486,13 +486,13 @@ body.fade-out {
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-#dashboardButton:hover, #usuariosButton:hover, #configButton:hover, #resultadosButton:hover, #pinsButton:hover, #ecossistemaButton:hover, #receitasButton:hover, #rotinasButton:hover, #assinaturasButton:hover, #emblemasButton:hover, #rankingButton:hover, #luluButton:hover, #pixAutomaticoButton:hover, #errosButton:hover, #chatIaButton:hover, #saquesButton:hover, #depositosButton:hover, #familiaButton:hover, #pushButton:hover, #adminButton:hover, #saudeUsuariosButton:hover {
+#dashboardButton:hover, #usuariosButton:hover, #configButton:hover, #resultadosButton:hover, #pinsButton:hover, #ecossistemaButton:hover, #receitasButton:hover, #rotinasButton:hover, #assinaturasButton:hover, #emblemasButton:hover, #rankingButton:hover, #luluButton:hover, #analyticsFinanceiroButton:hover, #analyticsAquisicaoButton:hover, #pixAutomaticoButton:hover, #errosButton:hover, #chatIaButton:hover, #saquesButton:hover, #depositosButton:hover, #familiaButton:hover, #pushButton:hover, #adminButton:hover, #saudeUsuariosButton:hover {
     background-color: var(--bg-sidebar-raised);
     color: var(--text-primary);
 }
 
 /* Item de navegação da página atual — única forma hoje de saber onde se está */
-#dashboardButton.nav-active, #usuariosButton.nav-active, #configButton.nav-active, #resultadosButton.nav-active, #pinsButton.nav-active, #ecossistemaButton.nav-active, #receitasButton.nav-active, #rotinasButton.nav-active, #assinaturasButton.nav-active, #emblemasButton.nav-active, #rankingButton.nav-active, #luluButton.nav-active, #pixAutomaticoButton.nav-active, #errosButton.nav-active, #chatIaButton.nav-active, #saquesButton.nav-active, #depositosButton.nav-active, #familiaButton.nav-active, #pushButton.nav-active, #adminButton.nav-active, #saudeUsuariosButton.nav-active {
+#dashboardButton.nav-active, #usuariosButton.nav-active, #configButton.nav-active, #resultadosButton.nav-active, #pinsButton.nav-active, #ecossistemaButton.nav-active, #receitasButton.nav-active, #rotinasButton.nav-active, #assinaturasButton.nav-active, #emblemasButton.nav-active, #rankingButton.nav-active, #luluButton.nav-active, #analyticsFinanceiroButton.nav-active, #analyticsAquisicaoButton.nav-active, #pixAutomaticoButton.nav-active, #errosButton.nav-active, #chatIaButton.nav-active, #saquesButton.nav-active, #depositosButton.nav-active, #familiaButton.nav-active, #pushButton.nav-active, #adminButton.nav-active, #saudeUsuariosButton.nav-active {
     background-color: rgba(70, 130, 180, 0.18);
     border-left-color: var(--accent-hover);
     color: var(--text-primary);

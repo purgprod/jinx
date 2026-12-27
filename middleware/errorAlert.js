@@ -22,7 +22,7 @@ function errorResponseMiddleware(req, res, next) {
         : String(data);
 
       try {
-        const { ticketId } = await registrarErro({
+        const { ticketId, impacto } = await registrarErro({
           mensagemErro: errorMsg,
           rota:         req.path || '',
           usuarioId:    req.session?.user?.id ?? null,
@@ -31,6 +31,7 @@ function errorResponseMiddleware(req, res, next) {
         });
         if (typeof data === 'object' && data !== null) {
           data.ticket_id = ticketId;
+          data.impacto   = impacto;
         }
       } catch (err) {
         // Falha registrando o ticket não pode impedir a resposta de chegar
@@ -78,6 +79,10 @@ async function errorAlertMiddleware(err, req, res, next) {
   // requisição — res.json não está sobrescrito, então registra o ticket
   // manualmente aqui pra não perder o registro nem o ticket_id na resposta.
   let ticketId = null;
+  // Declarado fora do try — antes era `const` dentro dele, e o return abaixo
+  // estourava ReferenceError (o handler de erro quebrava e o cliente recebia
+  // a página HTML padrão do Express em vez do JSON com ticket_id).
+  let impactoManual = null;
   try {
     const resultado = await registrarErro({
       mensagemErro: err.message,
@@ -87,10 +92,11 @@ async function errorAlertMiddleware(err, req, res, next) {
       stackTrace:   err.stack || '',
     });
     ticketId = resultado.ticketId;
+    impactoManual = resultado.impacto;
   } catch (registroErr) {
     logger.error('[ErrorAlert] Falha ao registrar ticket de erro:', registroErr.message);
   }
-  return res.status(status).json({ error: 'Erro interno do servidor.', ticket_id: ticketId });
+  return res.status(status).json({ error: 'Erro interno do servidor.', ticket_id: ticketId, impacto: impactoManual });
 }
 
 // Promises rejeitadas fora do contexto de requisição — sem req/res, não dá

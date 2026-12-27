@@ -7,31 +7,79 @@
 // Fluxo depósito (pix[]):
 //   1. Valida token do webhook
 //   2. Localiza depósito pelo txid
-//   3. Compara CPF do pagador com CPF cadastrado
-//   4. CPF OK  → credita saldo + marca Executado
-//   5. CPF NOK → rejeita + solicita devolução ao Efí
+//   3. Confirma na Efí (valor real pago) — o corpo do webhook não é confiável
+//   4. Credita saldo + marca Executado
+//   (sem checagem de CPF do pagador — a Efí não informa; ver processarPixRecebido)
 //
 // Fluxo saque (pagamentos[]):
 //   1. Localiza saque pelo endToEndId
 //   2. REALIZADO     → marca Executado
-//   3. NAO_REALIZADO → marca Falhou + reverte débito na carteira
+//   3. NAO_REALIZADO → saque CONTINUA 'Processando' (débito mantido) e a Nami
+//      avisa no Telegram pra transferência manual + baixa no portal. A conta
+//      Efí da Purg não tem limite diário de Pix liberado, então a recusa por
+//      limite é o caso normal — o saque nunca pode sumir do portal.
 
 const logger = require('../../logger');
-const { devolverPix, validarWebhook } = require('../../services/efi_pix');
+const { validarWebhook, consultarCobrancaPix, consultarPixEnviado } = require('../../services/efi_pix');
 const { withTransaction } = require('../../database/transaction');
+const { registrarErro } = require('../../services/erros_service');
+const MarcarSaqueManualModel = require('../../models/saques/model_saque_aguardando_manual');
+const DadosCadastraisModel   = require('../../models/endpoints/model_dados_cadastrais');
+const { enviarAlertaSaque }  = require('../../services/saque_alerta_service');
+
+// O corpo do webhook NÃO é confiável (sem token nem mTLS — ver
+// services/efi_pix.js consultarCobrancaPix). Tudo que mexe em saldo é
+// confirmado na Efí antes; quando a confirmação falha, nada é creditado/
+// revertido e abre ticket pra conciliação manual (vai pro Telegram via n8n).
+async function alertarConciliacao(mensagem, usuarioId) {
+    logger.error(`[WebhookPix] CONCILIAÇÃO MANUAL: ${mensagem}`);
+    try {
+        await registrarErro({
+            mensagemErro: `[Conciliação PIX] ${mensagem}`,
+            rota:         '/api/pix/webhook',
+            usuarioId:    usuarioId ?? null,
+            operacao:     'Webhook PIX (recebimento)',
+            impacto:      'Movimentação NÃO aplicada automaticamente — conferir no painel da Efí e ajustar manualmente.',
+        });
+    } catch (err) {
+        logger.error('[WebhookPix] Falha ao abrir ticket de conciliação:', err.message);
+    }
+}
+
+// Lê o saldo travando a linha (SELECT ... FOR UPDATE) dentro da transação —
+// antes o saldo era lido FORA da transação e gravado como valor absoluto,
+// então duas movimentações simultâneas do mesmo usuário se sobrescreviam.
+async function lerSaldoTravado(conn, usuarioId) {
+    const [rows] = await conn.execute('SELECT saldo FROM carteiras WHERE usuario_id = ? FOR UPDATE', [usuarioId]);
+    if (!rows.length) throw new Error(`Carteira não encontrada para usuario_id=${usuarioId}`);
+    return decimalToBigInt(String(rows[0].saldo ?? '0'));
+}
+
+/**
+ * Confirma na Efí que a cobrança `txid` foi paga. Retorna o Pix pago
+ * (valor/endToEndId segundo a Efí) ou null se a Efí não confirma.
+ */
+async function confirmarPixRecebidoNaEfi(txid, endToEndIdWebhook) {
+    const cob = await consultarCobrancaPix(txid);
+    if (cob?.status !== 'CONCLUIDA') return null;
+    const lista = Array.isArray(cob.pix) ? cob.pix : [];
+    const item = (endToEndIdWebhook && lista.find((p) => p.endToEndId === endToEndIdWebhook)) || lista[0];
+    if (!item) return null;
+    return {
+        valor:      String(item.valor),
+        endToEndId: item.endToEndId,
+    };
+}
 
 // --- Models depósito ---
 const BuscarDepositoPorTxidModel       = require('../../models/depositos/model_deposito_buscar_por_txid');
-const RejeitarDepositoModel            = require('../../models/depositos/model_deposito_rejeitar');
 const SolicitacaoExecutarDepositoModel = require('../../models/depositos/model_deposito_registro_executado');
 
 // --- Models saque ---
 const BuscarSaquePorE2eModel = require('../../models/saques/model_saque_buscar_por_e2e');
 const ConfirmarSaqueModel    = require('../../models/saques/model_saque_confirmar');
-const FalharSaqueModel       = require('../../models/saques/model_saque_falhar');
 
 // --- Models carteira ---
-const BuscarCarteiraModel    = require('../../models/endpoints/model_buscar_saldo_carteira');
 const AtualizarCarteiraModel = require('../../models/endpoints/model_atualizar_saldo_carteira');
 
 // --- Engine de Objetivos ---
@@ -79,22 +127,26 @@ function bigIntToDecimalString(bi) {
     return (bi < 0n ? '-' : '') + (fracPart ? `${intPart}.${fracPart}` : `${intPart}`);
 }
 
-function normalizarCpf(cpf) {
-    return String(cpf || '').replace(/\D/g, '');
-}
 
 // ---------------------------------------------------------------------------
 // Processa Pix RECEBIDO (depósito)
 // ---------------------------------------------------------------------------
 async function processarPixRecebido(pix) {
-    const { txid, endToEndId, valor, pagador } = pix;
+    // Valores do webhook só servem pra LOCALIZAR o depósito — o que é
+    // creditado vem da confirmação na Efí (mais abaixo).
+    const { txid, endToEndId: endToEndIdWebhook, valor: valorWebhook } = pix;
 
     if (!txid) {
-        if (endToEndId) {
+        if (endToEndIdWebhook) {
             // Efí envia confirmação de PIX enviado (saque) dentro de pix[] sem txid.
-            // Roteamos para o handler de pagamento enviado com status REALIZADO.
-            logger.info(`[WebhookPix] Pix sem txid — confirmação de saque via Efí. endToEndId=${endToEndId}`);
-            await processarPagamentoEnviado({ endToEndId, status: pix.status || 'REALIZADO', valor });
+            // O handler de pagamento enviado confere o status real na Efí.
+            logger.info(`[WebhookPix] Pix sem txid — confirmação de saque via Efí. endToEndId=${endToEndIdWebhook}`);
+            await processarPagamentoEnviado({
+                endToEndId: endToEndIdWebhook,
+                status:     pix.status || 'REALIZADO',
+                valor:      valorWebhook,
+                motivo:     pix.gnExtras?.erro?.motivo,
+            });
         } else {
             logger.warn('[WebhookPix] Pix sem txid nem endToEndId — ignorado. Payload completo:', { pix });
         }
@@ -113,40 +165,39 @@ async function processarPixRecebido(pix) {
         return;
     }
 
-    const cpfPagador    = normalizarCpf(pagador?.cpf);
-    const cpfCadastrado = normalizarCpf(deposito.cpf);
-
-    logger.info(`[WebhookPix] Depósito recebido. txid=${txid}, cpfPagador=${cpfPagador || 'não informado'}, cpfCadastrado=${cpfCadastrado}`);
-
-    // Valida CPF apenas quando o banco do pagador envia o dado.
-    // CPF ausente é aceito pois o txid já garante que é o QR Code correto sendo pago.
-    if (cpfPagador && cpfPagador !== cpfCadastrado) {
-        const motivo = `CPF do pagador (${cpfPagador}) diverge do CPF cadastrado. Devolução solicitada.`;
-        logger.warn(`[WebhookPix] CPF divergente. txid=${txid}. ${motivo}`);
-
-        await RejeitarDepositoModel.rejeitarPorTxid(txid, motivo);
-
-        try {
-            await devolverPix(endToEndId, valor, 'Pagador não corresponde ao titular da conta.');
-            logger.info(`[WebhookPix] Devolução solicitada. endToEndId=${endToEndId}`);
-        } catch (errDevolucao) {
-            logger.error('[WebhookPix] FALHA NA DEVOLUÇÃO — requer ação manual!', {
-                endToEndId, txid, valor, erro: errDevolucao.message
-            });
-        }
+    // Confirmação na fonte (Efí) — sem isso um webhook forjado creditava
+    // qualquer valor.
+    let confirmado;
+    try {
+        confirmado = await confirmarPixRecebidoNaEfi(txid, endToEndIdWebhook);
+    } catch (err) {
+        await alertarConciliacao(`não foi possível confirmar na Efí o depósito txid=${txid} (usuário ${deposito.usuario_id}, R$ ${deposito.valor_deposito}): ${err.message}. NÃO creditado — conferir no painel da Efí e executar manualmente se foi pago (a rotina de expiração cancela em ~60 min).`, deposito.usuario_id);
         return;
     }
+    if (!confirmado) {
+        logger.warn(`[WebhookPix] Webhook diz que txid=${txid} foi pago, mas a Efí NÃO confirma (cobrança não concluída). Ignorado — possível webhook forjado. valorWebhook=${valorWebhook}`);
+        return;
+    }
+    if (decimalToBigInt(confirmado.valor) !== decimalToBigInt(String(deposito.valor_deposito))) {
+        await alertarConciliacao(`depósito txid=${txid} (usuário ${deposito.usuario_id}): Efí confirma pagamento de R$ ${confirmado.valor}, mas o depósito era de R$ ${deposito.valor_deposito}. NÃO creditado automaticamente.`, deposito.usuario_id);
+        return;
+    }
+    const valor = confirmado.valor;
 
-    // CPF correto → credita saldo e marca depósito como Executado (atômico)
-    const carteiraRows = await BuscarCarteiraModel.getSaldosCarteiras(deposito.usuario_id);
-    if (!carteiraRows?.length) throw new Error(`Carteira não encontrada para usuario_id=${deposito.usuario_id}`);
+    // Sem checagem "pagador = titular da conta" (decisão de 19/10/2026): a Efí
+    // não informa o CPF do pagador nesta conta — nem no webhook nem na API
+    // (/v2/cob, /v2/pix/:e2e) — então a regra que existia aqui nunca chegou a
+    // rodar e só dava falsa sensação de proteção. Qualquer pessoa pode pagar
+    // o QR Code do depósito de um usuário; o txid amarra o pagamento ao
+    // depósito certo. Se um dia a Efí liberar os dados do pagador (gnExtras),
+    // dá pra reintroduzir a regra a partir do histórico do git.
+    logger.info(`[WebhookPix] Depósito confirmado na Efí. txid=${txid}, userId=${deposito.usuario_id}, valor=${valor}`);
 
-    const novoSaldo = bigIntToDecimalString(
-        decimalToBigInt(String(carteiraRows[0].saldo ?? '0')) + decimalToBigInt(String(valor))
-    );
-
+    // Credita saldo e marca depósito como Executado (atômico)
     const eventosMeta = [];
     await withTransaction(async (conn) => {
+        const saldoAtual = await lerSaldoTravado(conn, deposito.usuario_id);
+        const novoSaldo  = bigIntToDecimalString(saldoAtual + decimalToBigInt(String(valor)));
         await AtualizarCarteiraModel.updateCarteira(novoSaldo, deposito.usuario_id, conn);
         const resultado = await SolicitacaoExecutarDepositoModel.executarSolicitacao(deposito.id, conn);
         if (resultado.affectedRows === 0) {
@@ -221,8 +272,26 @@ async function processarPagamentoEnviado(pagamento) {
         return;
     }
 
+    // Status REAL vem da Efí — um "NAO_REALIZADO" forjado devolvia o valor
+    // do saque pra carteira de quem já tinha recebido o Pix.
+    let statusEfi;
+    try {
+        const enviado = await consultarPixEnviado(endToEndId);
+        statusEfi = enviado?.status;
+    } catch (err) {
+        await alertarConciliacao(`não foi possível confirmar na Efí o status do saque e2e=${endToEndId} (usuário ${saque.usuario_id}, R$ ${saque.valor_saque}); webhook dizia ${status}: ${err.message}. Saque segue 'Processando' — conferir no painel da Efí.`, saque.usuario_id);
+        return;
+    }
+    if (statusEfi !== status) {
+        logger.warn(`[WebhookPix] Saque e2e=${endToEndId}: webhook diz ${status}, Efí diz ${statusEfi}. Seguindo o status da Efí.`);
+    }
+    if (statusEfi !== 'REALIZADO' && statusEfi !== 'NAO_REALIZADO') {
+        logger.info(`[WebhookPix] Saque e2e=${endToEndId} ainda ${statusEfi || 'sem status'} na Efí — aguardando próxima notificação.`);
+        return;
+    }
+
     // REALIZADO → confirma
-    if (status === 'REALIZADO') {
+    if (statusEfi === 'REALIZADO') {
         await ConfirmarSaqueModel.confirmarPorE2e(endToEndId);
         logger.info(`[WebhookPix] Saque confirmado. endToEndId=${endToEndId}, userId=${saque.usuario_id}, valor=${valor}`);
         setImmediate(async () => {
@@ -235,40 +304,36 @@ async function processarPagamentoEnviado(pagamento) {
         return;
     }
 
-    // NAO_REALIZADO → falha + reverte saldo (atômico: ambos ou nenhum)
-    const motivo = motivoEfi || 'Pix não realizado pelo Efí Bank.';
-    logger.warn(`[WebhookPix] Saque falhou. Revertendo saldo. endToEndId=${endToEndId}, userId=${saque.usuario_id}`);
+    // NAO_REALIZADO → fica pendente pra transferência MANUAL (não reverte).
+    // O valor já saiu da carteira do cliente; o admin paga por fora e dá
+    // baixa no portal (POST /api/saques/executar/:id). Marcar o motivo é
+    // atômico e só acontece uma vez: notificação repetida não reenvia alerta.
+    const motivoEfiTexto = motivoEfi || 'Pix não realizado pelo Efí Bank.';
+    const resultado = await MarcarSaqueManualModel.marcarAguardandoManual(saque.id);
+    if (!resultado || resultado.affectedRows === 0) {
+        logger.info(`[WebhookPix] Saque #${saque.id} já estava aguardando transferência manual. Ignorado.`);
+        return;
+    }
+    logger.warn(`[WebhookPix] Efí recusou o saque #${saque.id} (userId=${saque.usuario_id}) — aguardando transferência manual. Motivo: ${motivoEfiTexto}`);
 
-    const carteiraRows = await BuscarCarteiraModel.getSaldosCarteiras(saque.usuario_id);
-    if (!carteiraRows?.length) throw new Error(`Carteira não encontrada para usuario_id=${saque.usuario_id}`);
+    let nomeUsuario = `usuário ${saque.usuario_id}`;
+    try {
+        const dados = await DadosCadastraisModel.getDadosCadastrais(saque.usuario_id);
+        nomeUsuario = dados?.nome_completo || dados?.apelido || nomeUsuario;
+    } catch (_) { /* alerta sai mesmo sem o nome */ }
 
-    const saldoRevertido = bigIntToDecimalString(
-        decimalToBigInt(String(carteiraRows[0].saldo ?? '0')) + decimalToBigInt(String(saque.valor_saque))
+    await enviarAlertaSaque(
+        `⚠️ *Saque precisa de transferência manual*\n\n` +
+        `A Efí não enviou o Pix automático.\n` +
+        `Motivo: ${motivoEfiTexto}\n\n` +
+        `ID: ${saque.usuario_id}\n` +
+        `Usuário: ${nomeUsuario}\n` +
+        `Pix: ${saque.chave_pix}\n` +
+        `Valor: R$ ${formatarValorReais(saque.valor_saque)}\n` +
+        `Saque ID: #${saque.id}\n` +
+        `Status: 🟠 Aguardando transferência manual\n\n` +
+        `Depois de transferir, dê baixa no portal (Saques).`
     );
-
-    await withTransaction(async (conn) => {
-        await FalharSaqueModel.falharPorE2e(endToEndId, motivo, conn);
-        await AtualizarCarteiraModel.updateCarteira(saldoRevertido, saque.usuario_id, conn);
-        await alocarSaldoEntreObjetivos(conn, saque.usuario_id, String(saque.valor_saque));
-    });
-
-    logger.info(`[WebhookPix] Saldo revertido. userId=${saque.usuario_id}, valor=${saque.valor_saque}`);
-
-    setImmediate(async () => {
-        try {
-            await NotificacoesModel.criar(saque.usuario_id, 'saque_falhou', { valor: saque.valor_saque, motivo });
-            await enviarPushTemplate('saque_falhou', { valor: formatarValorReais(saque.valor_saque), motivo }, { usuario_id: saque.usuario_id });
-        } catch (err) {
-            logger.error('[Nami] Falha ao enfileirar notificação de saque falhou', { userId: saque.usuario_id, erro: err.message });
-        }
-
-        try {
-            await sincronizarLigaUsuario(saque.usuario_id);
-            logger.info(`[WebhookPix] Liga/pontos sincronizados pós-reversão de saque. userId=${saque.usuario_id}`);
-        } catch (errLiga) {
-            logger.error(`[WebhookPix] Erro ao sincronizar liga pós-reversão. userId=${saque.usuario_id}`, { erro: errLiga.message });
-        }
-    });
 }
 
 // ---------------------------------------------------------------------------

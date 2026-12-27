@@ -13,6 +13,8 @@
 const axios = require('axios');
 const logger = require('../logger');
 const ErrosTicketsModel = require('../models/erros/model_erros_tickets');
+const { buscarImpacto }  = require('../errors/businessCatalog');
+const { resumirReplay }  = require('./replay_resumo');
 
 const N8N_WEBHOOK = 'https://n8n-n8n.rqkx8g.easypanel.host/webhook/nami-erro-analise';
 
@@ -46,7 +48,7 @@ function montarAssinatura(mensagemErro, rota) {
  * @param {string} [params.stackTrace]    - só usado no payload pro n8n, não persistido em coluna própria (vai dentro de contexto se quiser manter)
  * @returns {{ ticketId: number, ticketNovo: boolean }}
  */
-async function registrarErro({ mensagemErro, rota, usuarioId = null, contexto = null, stackTrace = null }) {
+async function registrarErro({ mensagemErro, rota, usuarioId = null, contexto = null, stackTrace = null, operacao = null, impacto = null }) {
     const assinatura = montarAssinatura(mensagemErro, rota);
 
     let ticketNovo = false;
@@ -68,26 +70,59 @@ async function registrarErro({ mensagemErro, rota, usuarioId = null, contexto = 
         contexto: contexto ? JSON.stringify(contexto) : null,
     });
 
+    // Enriquece com contexto de negócio se não foi fornecido pelo chamador
+    const contextNegocio = buscarImpacto(rota);
+    const operacaoFinal = operacao || contextNegocio.operacao;
+    const impactoFinal  = impacto  || contextNegocio.impacto;
+
     // Só notifica o n8n na PRIMEIRA ocorrência de cada ticket — antes disso
     // era um cooldown de 5 min em memória (perdido a cada restart, sem
     // agrupamento real); agora o próprio ticket aberto já evita floodar o
     // n8n com o mesmo problema repetido, de forma persistente.
     if (ticketNovo) {
+        // Passo a passo do que o usuário fez até o erro (ver
+        // ErrosTicketsModel.buscarReplayDaOcorrencia) — compacto, só pra
+        // análise entender o caminho; o replay completo fica no painel.
+        // A requisição que falhou em si ainda não está aqui (o recorder grava
+        // depois da resposta) — já vai em route/request_body abaixo.
+        let replay = [];
+        let replayResumo = [];
+        if (usuarioId) {
+            try {
+                const eventos = await ErrosTicketsModel.buscarReplayDaOcorrencia({ usuario_id: usuarioId, criado_em: new Date() });
+                replayResumo = resumirReplay(eventos);
+                replay = eventos.slice(-20).map((e) => ({
+                    em:     e.criado_em,
+                    metodo: e.metodo,
+                    rota:   e.rota,
+                    status: e.status_code,
+                    body:   e.body_request ? String(e.body_request).substring(0, 300) : null,
+                }));
+            } catch (err) {
+                logger.warn('[ErrosService] Falha ao montar replay pro n8n:', err.message);
+            }
+        }
+
         try {
             await axios.post(N8N_WEBHOOK, {
+                usuario_id:    usuarioId,
+                replay,
+                replay_resumo: replayResumo,
                 ticket_id:     ticketId,
                 error_message: mensagemErro,
                 stack_trace:   stackTrace || '(sem stack — consultar logs)',
                 route:         rota || '',
                 request_body:  contexto ? JSON.stringify(contexto) : '{}',
                 timestamp:     new Date().toISOString(),
+                operacao:      operacaoFinal,
+                impacto:       impactoFinal,
             }, { timeout: 5000 });
         } catch (err) {
             logger.warn('[ErrosService] Falha ao notificar n8n:', err.message);
         }
     }
 
-    return { ticketId, ticketNovo };
+    return { ticketId, ticketNovo, operacao: operacaoFinal, impacto: impactoFinal };
 }
 
 /**

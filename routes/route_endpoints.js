@@ -20,7 +20,7 @@ const financeiroLimiter = rateLimit({
 //const InvestidoController = require('../controllers/endpoints/controller_investido');
 //const EmblemasController  = require('../controllers/endpoints/controller_emblemas');
 const AuthController = require('../controllers/endpoints/controller_autenticacao_purg');
-const { authLimiter, recuperacaoSenhaLimiter } = require('../middleware/rate_limiters');
+const { authLimiter, recuperacaoSenhaLimiter, loginPorContaLimiter } = require('../middleware/rate_limiters');
 const authMiddleware = require('../middleware/auth'); // Importa o middleware de autenticação
 const verificarSenhaNegociacao = require('../middleware/verificar_senha_negociacao');
 const { verificarPermissaoFamilia, verificarPermissaoSaqueFamilia } = require('../middleware/verificar_permissao_familia');
@@ -58,6 +58,40 @@ const ProjecaoPatrimonioController   = require('../controllers/projecao/controll
 const ProjecaoRendimentoController   = require('../controllers/projecao/controller_projecao_rendimento');
 const TaxaCdiController              = require('../controllers/admin/controller_admin_taxa_cdi');
 
+//------------ DONO DO RECURSO --------------//
+// Rotas em que :id é o usuario_id — só o próprio usuário (ou funcionário).
+// Várias dessas não conferiam o dono (carteira, cadastro, históricos,
+// assinatura...) — ver authMiddleware.verificarDono. NÃO incluir aqui rota
+// em que :id é id de OUTRA coisa (cancelar-saque/:id e cancelar-deposito/:id
+// são id do saque/depósito — o dono é conferido no model; dados-empresa/:id
+// é id do resultado financeiro, público).
+const ROTAS_DO_PROPRIO_USUARIO = [
+  '/api/v1/preferencia-login/:id',
+  '/api/v1/carteira/:id',
+  '/api/v1/dados-cadastro/:id',
+  '/api/v1/pins-usuario/:id',
+  '/api/v1/rendimentos-usuario/:id',
+  '/api/v1/saque-historico/:id',
+  '/api/v1/deposito-historico/:id',
+  '/api/v1/historico-patrimonio/:id',
+  '/api/v1/historico-rendimentos/:id',
+  '/api/v1/tema/:id',
+  '/api/v1/avatar/:id',
+  '/api/v1/visualizacao-valores/:id',
+  '/api/v1/buscar-saques-pendentes/:id',
+  '/api/v1/buscar-depositos-pendentes/:id',
+  '/api/v1/atualizar-assinatura/:id',
+  '/api/v1/edita-perfil/:id',
+  '/api/v1/edita-pix/:id',
+  '/api/v1/troca-senha/:id',
+  '/api/v1/saque/:id',
+  '/api/v1/deposito/:id',
+  '/api/v1/cartao/:id',
+  '/api/v1/projecao/patrimonio/:id',
+  '/api/v1/projecao/rendimento/:id',
+];
+router.use(ROTAS_DO_PROPRIO_USUARIO, authMiddleware.verificarDono('id'));
+
 //------------ AUTENTICAÇÃO --------------//
 
 // Rota para verificar tipo de acesso (biometria ou senha) - Não requer autenticação
@@ -74,7 +108,7 @@ router.post(
 );
 
 // Rota para login - Não requer autenticação
-router.post('/api/v1/login', authLimiter, AuthController.login);
+router.post('/api/v1/login', authLimiter, loginPorContaLimiter, AuthController.login);
 
 // Rota para registro - Não requer autenticação
 router.post('/api/v1/register', authLimiter, AuthController.register);

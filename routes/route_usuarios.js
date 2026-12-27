@@ -9,6 +9,8 @@ const UsuariosNextUserIdController = require('../controllers/usuarios/controller
 const UsuariosUpdateController = require('../controllers/usuarios/controller_update_usuarios');
 const UsuariosInativarController = require('../controllers/usuarios/controller_inativar_usuarios');
 const UsuariosAtivarController = require('../controllers/usuarios/controller_ativar_usuarios');
+const UsuariosHabilitarFinanceiroController = require('../controllers/usuarios/controller_habilitar_financeiro_usuarios');
+const UsuariosDesabilitarFinanceiroController = require('../controllers/usuarios/controller_desabilitar_financeiro_usuarios');
 const UsuariosTokensController = require('../controllers/usuarios/controller_tokens_usuarios');
 const UsuariosResetarSenhaController = require('../controllers/usuarios/controller_resetarsenha_usuarios');
 const UsuariosDadosFinanceirosController = require('../controllers/usuarios/controller_dadosfinanceiros_usuarios');
@@ -43,6 +45,12 @@ router.put('/api/usuarios/:id/inativar', UsuariosInativarController.inativarUsua
 
 // Rota para ativar um usuário
 router.put('/api/usuarios/:id/ativar', UsuariosAtivarController.ativarUsuario);
+
+// Rota para habilitar o módulo Financeiro de um usuário
+router.put('/api/usuarios/:id/habilitar-financeiro', UsuariosHabilitarFinanceiroController.habilitarFinanceiro);
+
+// Rota para desabilitar o módulo Financeiro de um usuário
+router.put('/api/usuarios/:id/desabilitar-financeiro', UsuariosDesabilitarFinanceiroController.desabilitarFinanceiro);
 
 // Rota para obter tokens de um usuário
 router.get('/api/usuarios/:id/tokens', UsuariosTokensController.getUserTokens);

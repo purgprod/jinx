@@ -1,17 +1,14 @@
-const crypto = require('crypto');
 const { enviarEmail } = require('../../mailer');
 const { gerarTemplateSenha } = require('../../templates/template_recuperacao_de_senha');
 const userModel = require('../../models/endpoints/model_autenticacao_purg');
-const AtualizarSenhaModel = require('../../models/usuarios/model_atualizarsenha_usuarios');
+const { emitirCodigo } = require('../../services/recuperacao_senha_service');
 const logger = require('../../logger');
-
-function gerarSenhaAleatoria() {
-    return Array.from({ length: 6 }, () => crypto.randomInt(10)).join('');
-}
 
 /**
  * Processa o fluxo de recuperacao de senha:
- * busca o usuario, gera nova senha de 6 digitos, atualiza no banco e envia o e-mail.
+ * busca o usuario, gera um código de 6 dígitos (válido por 15 min, guardado
+ * separado da senha) e envia o e-mail. A senha atual NÃO muda aqui — só em
+ * /api/v1/nova-senha, depois do código validado (ver services/recuperacao_senha_service.js).
  * @param {string} emailUsuario - O e-mail de destino.
  * @returns {{ sucesso: boolean, usuarioEncontrado: boolean }}
  */
@@ -27,14 +24,11 @@ async function fluxoRecuperacao(emailUsuario) {
             return { sucesso: false, usuarioEncontrado: false };
         }
 
-        const novaSenha = gerarSenhaAleatoria();
+        const codigo = await emitirCodigo(usuario.usuario_id);
+        logger.info(`Código de recuperação emitido para o usuario ID: ${usuario.usuario_id}`);
 
-        // Atualiza a senha no banco (ja faz o hash internamente)
-        await AtualizarSenhaModel.atualizarSenha(usuario.usuario_id, novaSenha);
-        logger.info(`Senha atualizada no banco para o usuario ID: ${usuario.usuario_id}`);
-
-        // Envia o e-mail com a nova senha
-        const html = gerarTemplateSenha(novaSenha);
+        // Envia o e-mail com o código
+        const html = gerarTemplateSenha(codigo);
         const enviado = await enviarEmail(emailUsuario, 'Recuperação de Senha - Purg', html);
 
         if (enviado) {

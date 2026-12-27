@@ -119,6 +119,34 @@ function abrirModalErro(ticketId) {
         .catch(() => alert('Erro ao carregar detalhe do ticket.'));
 }
 
+// Passo a passo do que o usuário fez em volta da ocorrência (30 min antes
+// até 2 min depois — ver models/erros/model_erros_tickets.js). Só vem
+// preenchido nas 10 ocorrências mais recentes; `undefined` = não carregado.
+function renderReplayOcorrencia(o) {
+    if (!o.usuario_id || o.replay === undefined) return '';
+    if (!o.replay.length) {
+        return '<div style="margin-top:6px;color:var(--text-muted);font-size:12px;">Sem replay gravado pra essa ocorrência.</div>';
+    }
+    const passos = o.replay.map(e => {
+        const corStatus = e.status_code >= 500 ? 'var(--status-danger)' : e.status_code >= 400 ? 'var(--status-warning, #d97706)' : 'var(--text-muted)';
+        const body = e.body_request && e.body_request !== '{}'
+            ? `<pre style="margin:2px 0 0 0;font-size:11px;white-space:pre-wrap;word-break:break-word;color:var(--text-secondary);">${escapeHtmlErros(String(e.body_request).substring(0, 500))}</pre>`
+            : '';
+        return `
+            <li style="margin:4px 0;">
+                <span style="color:var(--text-muted);">${formatarDataHoraErros(e.criado_em)}</span>
+                <code>${escapeHtmlErros(e.metodo)} ${escapeHtmlErros(e.rota)}</code>
+                <strong style="color:${corStatus};">${e.status_code}</strong>
+                ${body}
+            </li>`;
+    }).join('');
+    return `
+        <details style="margin-top:6px;">
+            <summary style="cursor:pointer;font-size:12px;">O que o usuário fez (${o.replay.length} passo${o.replay.length > 1 ? 's' : ''})</summary>
+            <ol style="margin:6px 0 0 18px;padding:0;font-size:12px;">${passos}</ol>
+        </details>`;
+}
+
 function renderModalErro(ticket, ocorrencias) {
     fecharModalErro();
 
@@ -145,6 +173,7 @@ function renderModalErro(ticket, ocorrencias) {
             <div style="margin-top:4px;color:var(--text-muted);font-size:12px;">
                 usuário: ${o.usuario_id ?? '—'}${o.notificado_resolucao ? ' · já notificado da resolução' : ''}
             </div>
+            ${renderReplayOcorrencia(o)}
         </div>
     `).join('');
 

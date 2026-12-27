@@ -295,6 +295,13 @@ NamiController.arquivoCodigo = async function(req, res) {
       !/\.(js|ts|json|sql)$/.test(filePath)) {
     return res.status(400).json({ error: 'path inválido' });
   }
+  // certs/ guarda chave privada em .json (service account do Google, ver
+  // .env GOOGLE_APPLICATION_CREDENTIALS) — nunca pode sair por aqui. Mesma
+  // coisa pra qualquer arquivo/pasta oculta e dependências de terceiros.
+  const normalizado = filePath.replace(/\\/g, '/');
+  if (/(^|\/)(certs|node_modules)\//.test(normalizado) || /(^|\/)\./.test(normalizado)) {
+    return res.status(403).json({ error: 'arquivo não permitido' });
+  }
 
   const PROJECT_ROOT = path.resolve(__dirname, '../../');
   const abs = path.resolve(PROJECT_ROOT, filePath);

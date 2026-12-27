@@ -97,21 +97,35 @@ const RankingModel = {
     },
 
     /**
-     * Ranking filtrado só pelos usuários cujo celular está na lista informada
-     * (contatos do celular de quem está pedindo). `celular` é salvo no banco
-     * sem o código do país (10-11 dígitos, só DDD+número) — os telefones
-     * recebidos aqui já devem vir normalizados nesse mesmo formato.
+     * Ranking filtrado pelos usuários cujo celular está na lista informada
+     * (contatos do celular de quem está pedindo), SEMPRE incluindo também o
+     * próprio `usuarioId` — a pessoa raramente tem o próprio número salvo
+     * nos contatos, então sem isso ela nunca apareceria na própria lista de
+     * contatos. `celular` é salvo no banco sem o código do país (10-11
+     * dígitos, só DDD+número) — os telefones recebidos aqui já devem vir
+     * normalizados nesse mesmo formato.
      */
-    async getRankingPorCelulares(celulares) {
-        if (!celulares.length) return [];
-        const placeholders = celulares.map(() => '?').join(', ');
+    async getRankingPorCelulares(celulares, usuarioId) {
+        if (!celulares.length && !usuarioId) return [];
+
+        const condicoes = [];
+        const params = [];
+        if (celulares.length) {
+            condicoes.push(`u.celular IN (${celulares.map(() => '?').join(', ')})`);
+            params.push(...celulares);
+        }
+        if (usuarioId) {
+            condicoes.push('r.usuario_id = ?');
+            params.push(usuarioId);
+        }
+
         const [rows] = await pool.promise().execute(
             `SELECT r.posicao, r.usuario_id, r.apelido, r.pontos, r.liga, r.avatar_id
              FROM ranking r
              INNER JOIN users u ON u.usuario_id = r.usuario_id
-             WHERE u.celular IN (${placeholders})
+             WHERE ${condicoes.join(' OR ')}
              ORDER BY r.posicao ASC`,
-            celulares
+            params
         );
         return rows;
     },

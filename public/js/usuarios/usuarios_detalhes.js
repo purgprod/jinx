@@ -21,6 +21,11 @@ function loadUserDetails(usuario_id) {
                         ` : `
                             <button type="button" id="inativarButton" class="button-vermelho">Inativar</button>
                         `}
+                        ${data.financeiro_habilitado === 0 ? `
+                            <button type="button" id="habilitarFinanceiroButton" class="button-verde">Habilitar Financeiro</button>
+                        ` : `
+                            <button type="button" id="desabilitarFinanceiroButton" class="button-vermelho">Desabilitar Financeiro</button>
+                        `}
                     </div>
                 </form>
                 <h3>Dados Financeiros</h3>
@@ -1075,6 +1080,8 @@ function setupEventListenersUsuarios(usuario_id) {
 
     setupToggleActivationButton(usuario_id, 'ativar', 'ativar');
     setupToggleActivationButton(usuario_id, 'inativar', 'inativar');
+    setupToggleActivationButton(usuario_id, 'habilitarFinanceiro', 'habilitar-financeiro');
+    setupToggleActivationButton(usuario_id, 'desabilitarFinanceiro', 'desabilitar-financeiro');
 }
 
 function refreshPage() {

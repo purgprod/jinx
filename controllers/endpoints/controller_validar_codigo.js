@@ -1,7 +1,9 @@
-const bcrypt = require('bcrypt');
 const { findUserByEmail } = require('../../models/endpoints/model_autenticacao_purg');
+const { verificarCodigo } = require('../../services/recuperacao_senha_service');
 const logger = require('../../logger');
 
+// Só confere — não consome o código (o app manda o mesmo código de novo em
+// /api/v1/nova-senha). Erros contam tentativa (ver recuperacao_senha_service).
 exports.validarCodigo = async (req, res) => {
     const { email, codigo } = req.body;
 
@@ -13,10 +15,10 @@ exports.validarCodigo = async (req, res) => {
             return res.status(401).json({ success: false, message: 'Código inválido.' });
         }
 
-        const valido = await bcrypt.compare(String(codigo), usuario.password);
+        const { ok } = await verificarCodigo(usuario.usuario_id, codigo);
 
-        if (!valido) {
-            logger.warn(`Validação de código: código incorreto para o usuário ID: ${usuario.usuario_id}`);
+        if (!ok) {
+            logger.warn(`Validação de código: código incorreto, expirado ou sem tentativas para o usuário ID: ${usuario.usuario_id}`);
             return res.status(401).json({ success: false, message: 'Código inválido.' });
         }
 

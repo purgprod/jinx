@@ -12,7 +12,7 @@ const Efi     = require('../../services/efi_pix_automatico');
 
 function tratarErro(res, err, contexto) {
     if (err instanceof Service.PixAutoErro) {
-        return res.status(err.status).json({ error: err.message, codigo: err.codigo });
+        return res.status(err.status).json({ error: err.message, codigo: err.codigo, ...(err.extras || {}) });
     }
     logger.error(`[PixAuto] ${contexto}`, { erro: err.message, stack: err.stack });
     return res.status(500).json({ error: 'Erro interno. Tente novamente em instantes.' });

@@ -45,6 +45,18 @@ async function login(req, res) {
             });
         }
 
+        // Conta inativada no painel (ex: conta de demonstração guardada pra
+        // uso futuro). O login por biometria já barrava (model_biometria filtra
+        // status_ativo = 1); o por senha não conferia. Só depois da senha
+        // certa — quem não sabe a senha não descobre que a conta existe.
+        if (Number(user.status_ativo) === 0) {
+            logger.warn(`Login recusado: conta inativa (usuario_id=${user.usuario_id})`);
+            return res.status(403).json({
+                success : false,
+                message : 'Esta conta está desativada. Fale com o suporte da Purg.'
+            });
+        }
+
         /* ---------- Cria sessão ---------- */
         req.session.user = {
             id                : user.usuario_id,

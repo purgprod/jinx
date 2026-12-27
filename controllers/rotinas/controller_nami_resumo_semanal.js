@@ -78,7 +78,7 @@ const NamiResumoSemanalController = {
                     await NotificacoesModel.criar(usuario_id, 'resumo_semanal', payload);
                     await enviarPushTemplate('resumo_semanal', {
                         rendimento: formatarValorReais(rendSemana),
-                        percentual: rendPercentual,
+                        percentual: rendPercentual.replace('.', ','),
                     }, { usuario_id });
                     enfileirados++;
                     logger.info(`[Nami] Resumo semanal enfileirado para usuario_id=${usuario_id}`);

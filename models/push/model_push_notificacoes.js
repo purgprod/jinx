@@ -56,8 +56,11 @@ const PushNotificacoesModel = {
         });
     },
 
+    // Só os últimos 7 dias: aviso mais velho que isso provavelmente já foi
+    // superado (ex.: "não conseguimos debitar" de um débito que depois deu
+    // certo) e assustaria ao aparecer no login. Continua no histórico.
     async buscarUltimaNaoVista(usuario_id) {
-        const query = 'SELECT id, tipo, titulo, corpo, criado_em FROM push_notificacoes WHERE usuario_id = ? AND visto_em IS NULL ORDER BY criado_em DESC LIMIT 1';
+        const query = 'SELECT id, tipo, titulo, corpo, criado_em FROM push_notificacoes WHERE usuario_id = ? AND visto_em IS NULL AND criado_em >= NOW() - INTERVAL 7 DAY ORDER BY criado_em DESC LIMIT 1';
         return new Promise((resolve, reject) => {
             connection.query(query, [usuario_id], (error, results) => {
                 if (error) {

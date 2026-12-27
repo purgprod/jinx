@@ -5,6 +5,7 @@
 'use strict';
 
 const pool = require('../../database/database_purg');
+const ErrosTicketsModel = require('../erros/model_erros_tickets');
 
 async function query(sql, params) {
     const [rows] = await pool.promise().execute(sql, params);
@@ -66,6 +67,13 @@ const AdminErrosModel = {
              LIMIT 100`,
             [ticketId]
         );
+
+        // Replay (passo a passo do que o usuário fez) só das 10 ocorrências
+        // mais recentes — uma consulta por ocorrência, então limitado pra não
+        // pesar em ticket com centenas de repetições do mesmo erro.
+        for (const o of ocorrencias.slice(0, 10)) {
+            o.replay = await ErrosTicketsModel.buscarReplayDaOcorrencia(o);
+        }
 
         return { ticket: tickets[0], ocorrencias };
     },

@@ -29,7 +29,9 @@ exports.findUserByEmail = async (email) => {
         }
 
         if (user) {
-            logger.info(`Usuário encontrado: ${JSON.stringify(user)}`);
+            // Só o id — antes logava o registro inteiro (hash da senha, senha de
+            // negociação, CPF, endereço, nome da mãe) em TODO login, em nível info.
+            logger.info(`Usuário encontrado: usuario_id=${user.usuario_id}`);
             return user;
         } else {
             logger.info('Nenhum usuário Purg encontrado com este e-mail.');

@@ -43,6 +43,34 @@ function getEfi() {
     return _efi;
 }
 
+// O SDK guarda o token de acesso dentro da instância e às vezes não o
+// renova quando vence — a chamada falha com "Expired access token" (1.100+
+// falhas assim nos logs entre out/nov 2026). Descartar a instância força um
+// token novo na próxima chamada.
+function resetarEfi() {
+    _efi = null;
+}
+
+function ehTokenExpirado(err) {
+    const texto = JSON.stringify(err?.response?.data ?? err?.efi ?? err?.message ?? err ?? '');
+    return /expired access token|invalid_token|token.{0,20}expir/i.test(texto);
+}
+
+/**
+ * Executa `fn(efi)`; se a Efí responder que o token venceu, recria a
+ * instância (token novo) e tenta UMA vez mais. Qualquer outro erro sobe igual.
+ */
+async function comTokenValido(fn) {
+    try {
+        return await fn(getEfi());
+    } catch (err) {
+        if (!ehTokenExpirado(err)) throw err;
+        logger.warn('[EfiPix] Token de acesso vencido — recriando conexão com a Efí e repetindo a chamada.');
+        resetarEfi();
+        return fn(getEfi());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Cria cobrança Pix imediata (depósito — usuário paga para Purg)
 //
@@ -153,6 +181,40 @@ async function devolverPix(endToEndId, valor, motivo = 'Pagador não identificad
 }
 
 // ---------------------------------------------------------------------------
+// Confirmação na FONTE — consulta a Efí pela API (autenticada com o
+// certificado mTLS do Jinx) em vez de confiar no corpo do webhook. O webhook
+// não tem autenticação de verdade (EFI_WEBHOOK_TOKEN vazio = validarWebhook
+// aceita tudo, e não há mTLS no nginx): sem essa consulta, qualquer um podia
+// POSTar um "Pix recebido" falso e creditar qualquer valor, ou um "saque
+// NAO_REALIZADO" falso e receber o valor do saque de volta.
+// 3 tentativas (Efí às vezes demora a refletir o pagamento logo após o webhook).
+// ---------------------------------------------------------------------------
+async function comRetentativa(fn, descricao) {
+    const esperas = [0, 2000, 5000];
+    let ultimoErro;
+    for (const ms of esperas) {
+        if (ms) await new Promise((r) => setTimeout(r, ms));
+        try {
+            return await fn();
+        } catch (err) {
+            ultimoErro = err;
+            logger.warn(`[EfiPix] ${descricao} falhou (tentativa): ${JSON.stringify(err.response?.data ?? err.message ?? err).substring(0, 200)}`);
+        }
+    }
+    throw ultimoErro;
+}
+
+/** GET /v2/cob/:txid — status da cobrança e os Pix recebidos nela. */
+async function consultarCobrancaPix(txid) {
+    return comRetentativa(() => comTokenValido((efi) => efi.pixDetailCharge({ txid })), `consulta da cobrança txid=${txid}`);
+}
+
+/** GET /v2/gn/pix/enviados/:e2eid — status real de um Pix enviado (saque). */
+async function consultarPixEnviado(e2eid) {
+    return comRetentativa(() => comTokenValido((efi) => efi.pixSendDetail({ e2eid })), `consulta do Pix enviado e2e=${e2eid}`);
+}
+
+// ---------------------------------------------------------------------------
 // Valida o token de segurança enviado pelo Efí no header do webhook.
 // Configure EFI_WEBHOOK_TOKEN com o mesmo valor registrado no painel do Efí.
 //
@@ -182,8 +244,12 @@ function validarWebhook(tokenRecebido) {
 
 module.exports = {
     getEfi,
+    resetarEfi,
+    comTokenValido,
     criarCobrancaPix,
     enviarPix,
     devolverPix,
+    consultarCobrancaPix,
+    consultarPixEnviado,
     validarWebhook
 };

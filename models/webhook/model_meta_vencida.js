@@ -29,6 +29,7 @@ const MetaVencidaModel = {
                 ON o.objetivo_id = od.objetivo_id
                 AND o.status_ativo = 1
                 AND o.objetivo_completo = 0
+                AND (o.objetivo_investir - o.saldo_alocado) > 0.009
                 AND DATEDIFF(CURDATE(), o.data_limite) > 10
             WHERE u.status_ativo = 1
               AND u.celular IS NOT NULL

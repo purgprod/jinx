@@ -8,6 +8,8 @@ const IndicacoesController     = require('../controllers/indicacoes/controller_i
 const DadosIndicacaoController = require('../controllers/indicacoes/controller_dados_indicacao');
 
 router.use('/api/v1/indicacoes/*', authMiddleware.checkAuthenticated);
+// :usuario_id é o próprio usuário — sem isso qualquer cliente via os indicados de outro.
+router.use('/api/v1/indicacoes/:usuario_id', authMiddleware.verificarDono('usuario_id'));
 
 // GET /api/v1/indicacoes/meu-codigo — retorna o código e link de indicação do usuário logado
 router.get('/api/v1/indicacoes/meu-codigo', IndicacoesController.buscarMinhasIndicacoes);

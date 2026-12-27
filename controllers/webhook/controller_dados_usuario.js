@@ -1,5 +1,40 @@
 const DadosUsuarioModel = require('../../models/webhook/model_dados_usuario');
+const ErrosTicketsModel = require('../../models/erros/model_erros_tickets');
+const { buscarImpacto } = require('../../errors/businessCatalog');
+const { resumirReplay } = require('../../services/replay_resumo');
 const logger = require('../../logger');
+
+// Problemas (tickets de erro) em aberto que esse usuário teve, cada um com o
+// passo a passo do que ele tentou fazer — a Nami usa isso no atendimento
+// pra entender a reclamação sem precisar perguntar tudo de novo. Falha aqui
+// nunca derruba o resto do contexto do usuário.
+async function buscarProblemasAbertos(usuarioId) {
+    try {
+        const linhas = await ErrosTicketsModel.buscarTicketsAbertosPorUsuario(usuarioId);
+        // Vem uma linha por ocorrência (mais recente primeiro) — fica só com a
+        // mais recente de cada ticket, e no máximo 3 tickets.
+        const porTicket = new Map();
+        for (const l of linhas) if (!porTicket.has(l.id)) porTicket.set(l.id, l);
+
+        const problemas = [];
+        for (const t of [...porTicket.values()].slice(0, 3)) {
+            const eventos = await ErrosTicketsModel.buscarReplayDaOcorrencia({
+                usuario_id: usuarioId,
+                criado_em:  t.ultima_ocorrencia_do_usuario_em,
+            });
+            problemas.push({
+                ticket_id:     t.id,
+                ocorreu_em:    t.ultima_ocorrencia_do_usuario_em,
+                operacao:      buscarImpacto(t.rota).operacao,
+                o_que_tentou:  resumirReplay(eventos),
+            });
+        }
+        return problemas;
+    } catch (err) {
+        logger.warn(`[Webhook] Falha ao montar problemas abertos usuario_id=${usuarioId}:`, err.message);
+        return [];
+    }
+}
 
 const DadosUsuarioController = {
     async get(req, res) {
@@ -9,13 +44,14 @@ const DadosUsuarioController = {
         }
 
         try {
-            const [base, objetivosRows, tokens, depositos, saques, rendimentosMensais] = await Promise.all([
+            const [base, objetivosRows, tokens, depositos, saques, rendimentosMensais, problemasAbertos] = await Promise.all([
                 DadosUsuarioModel.buscarBase(usuario_id),
                 DadosUsuarioModel.buscarObjetivos(usuario_id),
                 DadosUsuarioModel.buscarTokens(usuario_id),
                 DadosUsuarioModel.buscarDepositos(usuario_id),
                 DadosUsuarioModel.buscarSaques(usuario_id),
                 DadosUsuarioModel.buscarRendimentosMensais(usuario_id),
+                buscarProblemasAbertos(usuario_id),
             ]);
 
             if (!base) {
@@ -85,6 +121,7 @@ const DadosUsuarioController = {
                     mes:               r.mes,
                     rendimento_mensal: parseFloat(r.rendimento_mensal),
                 })),
+                problemas_abertos: problemasAbertos,
             });
 
         } catch (error) {

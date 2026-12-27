@@ -16,7 +16,7 @@ const cancelarSaque = async (req, res) => {
 
     try {
         // 2. Chamada ao model atualizado com os dois parâmetros
-        const result = await SolicitacaoCancelamentoSaqueModel.cancelarSolicitacao(id, motivo.trim());
+        const result = await SolicitacaoCancelamentoSaqueModel.cancelarSolicitacao(id, motivo.trim(), req.session?.isStaff ? null : req.session.user.id);
 
         // 3. Verificação de efeito (State Machine Guard)
         // Se affectedRows === 0, significa que o ID não existe ou o status_saque != 'Processando'

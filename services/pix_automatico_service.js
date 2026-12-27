@@ -46,7 +46,38 @@ const PENDENTE_EXPIRA_HORAS = 72;    // autorização não concluída em 3 dias 
 
 // ─── Utilitários ─────────────────────────────────────────────────────────────
 class PixAutoErro extends Error {
-    constructor(codigo, mensagem, status = 400) { super(mensagem); this.codigo = codigo; this.status = status; this.regraNegocio = true; }
+    // `extras` vai junto na resposta JSON (ex: campos_faltando no cadastro incompleto).
+    constructor(codigo, mensagem, status = 400, extras = null) {
+        super(mensagem); this.codigo = codigo; this.status = status; this.regraNegocio = true; this.extras = extras;
+    }
+}
+
+// Tudo que o cadastro precisa ter pro débito automático funcionar: CPF e nome
+// pra recorrência, e e-mail + endereço completo pro bloco `devedor` que a Efí
+// exige em CADA cobrança mensal (ver montarDevedor). Antes só CPF e nome eram
+// conferidos na autorização — o cliente autorizava sem endereço e a primeira
+// cobrança falhava em silêncio dias depois (caso do usuário 8, 22/10/2026).
+// `campo` é o nome da coluna em users (o front usa pra levar o cliente ao
+// campo certo); `rotulo` é o texto pra mostrar.
+function camposFaltandoParaPixAuto(u) {
+    const vazio = (v) => v === null || v === undefined || String(v).trim() === '';
+    const faltando = [];
+    if (!cpfValido(u.cpf))                                       faltando.push({ campo: 'cpf', rotulo: 'CPF' });
+    if (vazio(u.nome_completo))                                  faltando.push({ campo: 'nome_completo', rotulo: 'nome completo' });
+    if (vazio(u.email))                                          faltando.push({ campo: 'email', rotulo: 'e-mail' });
+    if (String(u.cep || '').replace(/\D/g, '').length !== 8)     faltando.push({ campo: 'cep', rotulo: 'CEP' });
+    if (vazio(u.logradouro))                                     faltando.push({ campo: 'logradouro', rotulo: 'rua' });
+    if (vazio(u.numero_da_rua))                                  faltando.push({ campo: 'numero_da_rua', rotulo: 'número' });
+    if (vazio(u.bairro))                                         faltando.push({ campo: 'bairro', rotulo: 'bairro' });
+    if (vazio(u.cidade))                                         faltando.push({ campo: 'cidade', rotulo: 'cidade' });
+    if (String(u.estado || '').trim().length !== 2)              faltando.push({ campo: 'estado', rotulo: 'estado' });
+    return faltando;
+}
+
+// "CEP", "CEP e rua", "CEP, rua e número"
+function juntarRotulos(lista) {
+    const r = lista.map((f) => f.rotulo);
+    return r.length <= 1 ? (r[0] || '') : `${r.slice(0, -1).join(', ')} e ${r[r.length - 1]}`;
 }
 
 function ativo() { return process.env.PIX_AUTOMATICO_ATIVO === 'true'; }
@@ -149,8 +180,14 @@ async function iniciarAutorizacao(usuarioId, objetivoId, dia) {
 
     const usuario = await Model.buscarUsuario(usuarioId);
     if (!usuario || !usuario.status_ativo) throw new PixAutoErro('usuario_indisponivel', 'Usuário não encontrado.', 404);
-    if (!cpfValido(usuario.cpf) || !usuario.nome_completo) {
-        throw new PixAutoErro('cadastro_incompleto', 'Complete seu cadastro (CPF e nome) para ativar o débito automático.');
+    const faltando = camposFaltandoParaPixAuto(usuario);
+    if (faltando.length) {
+        throw new PixAutoErro(
+            'cadastro_incompleto',
+            `Para ativar o débito automático, complete no seu perfil: ${juntarRotulos(faltando)}.`,
+            422,
+            { campos_faltando: faltando }
+        );
     }
 
     const existente = await Model.buscarRecorrenciaViva(objetivoId);
@@ -301,6 +338,18 @@ function vencimentoNaJanela(dia, hoje = new Date()) {
     return null;
 }
 
+/** Bloco `devedor` exigido pela Efí na cobrança. null se faltar algum campo obrigatório. */
+function montarDevedor(u) {
+    if (!u) return null;
+    const cep = String(u.cep || '').replace(/\D/g, '');
+    const uf = String(u.estado || '').trim().toUpperCase();
+    const cidade = String(u.cidade || '').trim();
+    const email = String(u.email || '').trim();
+    const logradouro = [u.logradouro, u.numero_da_rua, u.bairro].map((x) => String(x || '').trim()).filter(Boolean).join(', ');
+    if (cep.length !== 8 || uf.length !== 2 || !cidade || !email || !logradouro) return null;
+    return { cep, cidade, email: email.slice(0, 77), logradouro: logradouro.slice(0, 200), uf };
+}
+
 async function criarCobrancaDoCiclo(rec, hoje = new Date()) {
     const venc = vencimentoNaJanela(rec.dia_pagamento, hoje);
     if (!venc) return 'fora_da_janela';
@@ -341,16 +390,44 @@ async function criarCobrancaDoCiclo(rec, hoje = new Date()) {
     });
     if (!cobrId) return 'ja_existe';
 
+    const usuario = await Model.buscarUsuario(rec.usuario_id);
+    const devedor = montarDevedor(usuario);
+    if (!devedor) {
+        await Model.transicionarCobranca(cobrId, ['CRIANDO', 'ERRO_CRIACAO'], 'ERRO_CRIACAO', { motivo: 'cadastro sem e-mail/endereço completo (devedor)' });
+        await alertar('criarCobrancaDoCiclo', 'Cliente sem e-mail ou endereço completo no cadastro — cobrança não criada', { usuarioId: rec.usuario_id, recorrenciaId: rec.id, cobrancaId: cobrId });
+        return 'cadastro_incompleto';
+    }
+
     try {
         await Efi.criarCobranca({
             txid, idRec: rec.id_rec, valor: dinheiro(valor), dataVencimento: isoData(venc),
             infoAdicional: `Aporte mensal Purg - ${objetivo.objetivo_descricao}`.slice(0, 140),
+            devedor,
         });
         await Model.transicionarCobranca(cobrId, ['CRIANDO', 'ERRO_CRIACAO'], 'ATIVA');
         await evento({ recorrenciaId: rec.id, cobrancaId: cobrId, usuarioId: rec.usuario_id, origem: 'cron', tipo: 'cobranca_criada', detalhe: { txid, valor: dinheiro(valor), vencimento: isoData(venc), ciclo, tentativaAnterior: !!existente } });
         await pushSeguro('pix_auto_cobranca', { valor: formatarValorReais(valor), objetivo: objetivo.objetivo_descricao, data: `${dois(venc.getDate())}/${dois(venc.getMonth() + 1)}` }, rec.usuario_id);
         return 'criada';
     } catch (e) {
+        // "txid já em uso": a cobrança JÁ existe na Efí (criada numa tentativa anterior que teve o
+        // sucesso perdido por algum motivo — rede, bug já corrigido, etc.) — confirma com a própria Efí
+        // e corrige pra ATIVA, em vez de deixar presa em ERRO_CRIACAO tentando recriar pra sempre.
+        if (/txid.*em uso/i.test(e.message)) {
+            try {
+                const d = await Efi.detalharCobranca(txid);
+                const a = analisarCobranca(d);
+                if (!a.pago && !a.falhou) {
+                    await Model.transicionarCobranca(cobrId, ['CRIANDO', 'ERRO_CRIACAO'], 'ATIVA', { statusEfi: a.statusEfi, tentativas: a.tentativas });
+                    await evento({ recorrenciaId: rec.id, cobrancaId: cobrId, usuarioId: rec.usuario_id, origem: 'cron', tipo: 'cobranca_corrigida_para_ativa', detalhe: { txid, statusEfi: a.statusEfi } });
+                    return 'corrigida';
+                }
+                if (a.pago) {
+                    const cobrAtual = await Model.buscarCobrancaPorTxid(txid);
+                    if (cobrAtual) await creditarCobranca(cobrAtual, a, 'cron');
+                    return 'corrigida';
+                }
+            } catch (e2) { /* segue pro fluxo de erro normal abaixo */ }
+        }
         // Fica em ERRO_CRIACAO; o próximo cron (ainda dentro da janela) tenta de novo.
         await Model.transicionarCobranca(cobrId, ['CRIANDO', 'ERRO_CRIACAO'], 'ERRO_CRIACAO', { motivo: e.message });
         await alertar('criarCobrancaDoCiclo', `Falha ao criar cobrança na Efí: ${e.message}`, { usuarioId: rec.usuario_id, recorrenciaId: rec.id, cobrancaId: cobrId });
@@ -413,6 +490,109 @@ function analisarCobranca(d) {
     };
 }
 
+// ─── Novas tentativas de débito (retentativas) ───────────────────────────────
+// A cobrança é criada com politicaRetentativa PERMITE_3R_7D: se o débito no
+// banco do cliente não passa (falta de saldo, limite etc.), a COBRANÇA
+// continua ATIVA na Efí e só a TENTATIVA fica EXPIRADA/REJEITADA. A nova
+// tentativa não é automática — quem recebe (a Purg) tem que pedir, até 3
+// vezes, em até 7 dias corridos depois do vencimento. Antes isso não existia:
+// em 03/11/2026 o débito do usuário 8 expirou e nada aconteceu (ninguém
+// avisado, nenhuma nova tentativa).
+const MAX_RETENTATIVAS = 3;
+const JANELA_RETENTATIVA_DIAS = 7;
+const TENTATIVA_PENDENTE = new Set(['SOLICITADA', 'AGENDADA']);
+const TENTATIVA_FALHOU = new Set(['EXPIRADA', 'REJEITADA', 'CANCELADA']);
+
+// Domingo de Páscoa (algoritmo de Meeus/Butcher) — base dos feriados móveis.
+function pascoa(ano) {
+    const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+    const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(ano, mes - 1, dia);
+}
+
+// Dias sem liquidação bancária no Brasil: feriados nacionais + Carnaval.
+function diasSemBanco(ano) {
+    const p = pascoa(ano);
+    const desloc = (n) => isoData(new Date(p.getFullYear(), p.getMonth(), p.getDate() + n));
+    return new Set([
+        `${ano}-01-01`, `${ano}-04-21`, `${ano}-05-01`, `${ano}-09-07`, `${ano}-10-12`,
+        `${ano}-11-02`, `${ano}-11-15`, `${ano}-11-20`, `${ano}-12-25`,
+        desloc(-48), desloc(-47), desloc(-2), desloc(60), // Carnaval (seg/ter), Sexta-feira Santa, Corpus Christi
+    ]);
+}
+
+function ehDiaUtilBancario(d) {
+    const sem = d.getDay();
+    return sem !== 0 && sem !== 6 && !diasSemBanco(d.getFullYear()).has(isoData(d));
+}
+
+/** Primeiro dia útil bancário DEPOIS de `apos` (nunca o próprio dia). */
+function proximoDiaUtil(apos) {
+    const d = new Date(apos.getFullYear(), apos.getMonth(), apos.getDate() + 1);
+    while (!ehDiaUtilBancario(d)) d.setDate(d.getDate() + 1);
+    return d;
+}
+
+/**
+ * Decide, a partir do detalhe da cobrança na Efí, se deve pedir nova
+ * tentativa. Função pura (testada em __tests__).
+ * @returns {null | { data: string, numero: number } | { esgotado: 'limite'|'prazo' }}
+ *   null = nada a fazer (paga, ainda tentando, sem falha, ou política não permite).
+ */
+function planejarRetentativa(d, hoje = new Date()) {
+    if (!d || d.status !== 'ATIVA' || d.politicaRetentativa !== 'PERMITE_3R_7D') return null;
+    const tentativas = Array.isArray(d.tentativas) ? d.tentativas : [];
+    if (!tentativas.length) return null;
+    if (tentativas.some((t) => TENTATIVA_PENDENTE.has(t.status) || t.status === 'LIQUIDADA')) return null;
+    if (!TENTATIVA_FALHOU.has(tentativas[tentativas.length - 1].status)) return null;
+
+    const jaPedidas = tentativas.filter((t) => t.tipo === 'NTAG').length;
+    if (jaPedidas >= MAX_RETENTATIVAS) return { esgotado: 'limite' };
+
+    const [ano, mes, dia] = String(d.calendario?.dataDeVencimento || '').split('-').map(Number);
+    if (!ano) return null;
+    const limite = new Date(ano, mes - 1, dia + JANELA_RETENTATIVA_DIAS);
+    const data = proximoDiaUtil(inicioDoDia(hoje));
+    if (data > limite) return { esgotado: 'prazo' };
+    return { data: isoData(data), numero: jaPedidas + 1 };
+}
+
+/** Pede a nova tentativa (ou avisa que esgotou) — chamado pela sincronização. */
+async function tratarRetentativa(cobr, d, origem) {
+    const plano = planejarRetentativa(d);
+    if (!plano) return null;
+    const base = { recorrenciaId: cobr.recorrencia_id, cobrancaId: cobr.id, usuarioId: cobr.usuario_id };
+    const valor = formatarValorReais(cobr.valor);
+    const objetivo = await nomeDoObjetivo(cobr.objetivo_id);
+
+    if (plano.esgotado) {
+        if (await Model.existeEventoDaCobranca(cobr.id, 'retentativas_esgotadas')) return 'retentativas_esgotadas';
+        await evento({ ...base, origem, tipo: 'retentativas_esgotadas', nivel: 'warn', detalhe: { motivo: plano.esgotado } });
+        await pushSeguro('pix_auto_falha', { valor, objetivo }, cobr.usuario_id);
+        await enviarAlertaInfraSeguro(`🔴 *Débito automático não passou* — usuário ${cobr.usuario_id}, R$ ${valor} (${objetivo}). Sem mais tentativas possíveis (${plano.esgotado === 'limite' ? '3 novas tentativas já usadas' : 'prazo de 7 dias encerrado'}). Cliente avisado por push.`);
+        return 'retentativas_esgotadas';
+    }
+
+    try {
+        await Efi.solicitarRetentativa(cobr.txid, plano.data);
+    } catch (e) {
+        await alertar('tratarRetentativa', `Falha ao pedir nova tentativa do débito (${plano.data}): ${e.message}`, base);
+        return 'erro_retentativa';
+    }
+    const dataBr = plano.data.split('-').reverse().join('/');
+    await evento({ ...base, origem, tipo: 'retentativa_solicitada', detalhe: { data: plano.data, numero: plano.numero } });
+    await pushSeguro('pix_auto_retentativa', { valor, objetivo, data: dataBr }, cobr.usuario_id);
+    await enviarAlertaInfraSeguro(`🟠 *Débito automático não passou* — usuário ${cobr.usuario_id}, R$ ${valor} (${objetivo}). Nova tentativa ${plano.numero}/${MAX_RETENTATIVAS} pedida para ${dataBr}. Cliente avisado por push.`);
+    return 'retentativa_solicitada';
+}
+
+async function enviarAlertaInfraSeguro(texto) {
+    try { await require('./infra_alerta_service').enviarAlertaInfra(texto); }
+    catch (e) { logger.warn('[PixAuto] Falha ao avisar no Telegram', { erro: e.message }); }
+}
+
 async function sincronizarCobranca(cobr, origem) {
     if (['LIQUIDADA', 'CANCELADA', 'FALHA', 'DIVERGENTE'].includes(cobr.status)) return 'ignorada';
     let d;
@@ -436,8 +616,21 @@ async function sincronizarCobranca(cobr, origem) {
         return 'falha';
     }
 
+    if (cobr.status === 'ERRO_CRIACAO') {
+        // Registro local dizia que a criação falhou, mas a Efí confirma que a cobrança existe e está
+        // viva (não paga, não falhou) — corrige o status local em vez de deixar a rotina diária
+        // tentando criar de novo pra sempre (e sempre levando "txid já em uso").
+        if (await Model.transicionarCobranca(cobr.id, ['ERRO_CRIACAO'], 'ATIVA', { statusEfi: a.statusEfi, tentativas: a.tentativas })) {
+            await evento({ recorrenciaId: cobr.recorrencia_id, cobrancaId: cobr.id, usuarioId: cobr.usuario_id, origem, tipo: 'cobranca_corrigida_para_ativa', detalhe: { statusEfi: a.statusEfi } });
+        }
+        return 'corrigida';
+    }
+
     await Model.atualizarObservacaoCobranca(cobr.id, { statusEfi: a.statusEfi, tentativas: a.tentativas });
-    return 'aguardando';
+
+    // Cobrança viva mas a última tentativa de débito falhou → nova tentativa.
+    const retentativa = await tratarRetentativa(cobr, d, origem);
+    return retentativa || 'aguardando';
 }
 
 async function creditarCobranca(cobr, analise, origem) {
@@ -676,6 +869,7 @@ module.exports = {
     elegibilidade, listarElegiveis, dicaPixAutomatico, rotinaConvite, iniciarAutorizacao, detalhesDaRecorrencia, cancelarPeloUsuario, statusDoUsuario, statusRecorrencia,
     rotinaCriarCobrancas, rotinaSincronizar, processarWebhookRec, processarWebhookCobr,
     // exportados para teste
-    primeiraDataCobranca, vencimentoNaJanela, txidDaCobranca, cpfValido, analisarCobranca,
+    primeiraDataCobranca, vencimentoNaJanela, txidDaCobranca, cpfValido, analisarCobranca, camposFaltandoParaPixAuto,
+    planejarRetentativa, proximoDiaUtil, ehDiaUtilBancario,
     criarCobrancaDoCiclo, sincronizarCobranca, sincronizarRecorrencia, creditarCobranca,
 };

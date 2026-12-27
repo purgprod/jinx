@@ -10,10 +10,21 @@ const executionLocks = {};
 // (painel). Antes aceitava qualquer sessão (req.session?.user) — um cliente
 // comum logado no app também passava. Agora exige isStaff também, igual o
 // checkIsAdmin do resto do painel.
+//
+// "Chamada interna" = conexão TCP vinda de fato do loopback E sem
+// X-Forwarded-For. NÃO usar req.ip aqui: com 'trust proxy' ele vem do
+// cabeçalho X-Forwarded-For, que qualquer um forja — conectando direto na
+// porta 3000 (estava aberta via IPv6) com "X-Forwarded-For: 127.0.0.1" dava
+// pra disparar qualquer rotina (pagamento de rendimento, venda de pins...).
+// E requisição que passou pelo nginx também chega do loopback, mas sempre
+// com X-Forwarded-For (nginx seta) — por isso a ausência dele é exigida.
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+function ehChamadaInterna(req) {
+    return LOOPBACK.has(req.socket?.remoteAddress) && !req.headers['x-forwarded-for'];
+}
+
 function rotinasAuth(req, res, next) {
-    const ip = req.ip || req.socket?.remoteAddress;
-    const isLocalhost = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-    if (isLocalhost || (req.session?.user && req.session?.isStaff)) {
+    if (ehChamadaInterna(req) || (req.session?.user && req.session?.isStaff)) {
         return next();
     }
     return res.status(403).json({ error: 'Acesso negado' });
@@ -64,8 +75,10 @@ const LuluAmortizacaoDiariaController    = require('../controllers/rotinas/contr
 const LuluSnapshotDiarioController       = require('../controllers/rotinas/controller_lulu_snapshot_diario.js');
 const NamiResumoSemanalController        = require('../controllers/rotinas/controller_nami_resumo_semanal.js');
 const NamiMetaVencidaController          = require('../controllers/rotinas/controller_nami_meta_vencida.js');
+const FinanceiroAvisosController         = require('../controllers/rotinas/controller_financeiro_avisos.js');
 const CancelarDepositosExpiradosController   = require('../controllers/rotinas/controller_cancelar_depositos_expirados.js');
 const LembreteWhatsappController             = require('../controllers/rotinas/controller_lembrete_whatsapp.js');
+const LembreteSaquePendenteController        = require('../controllers/rotinas/controller_lembrete_saque_pendente.js');
 const NamiController                     = require('../controllers/webhook/controller_nami.js');
 
 //----------------------------------------------
@@ -157,6 +170,12 @@ router.post('/api/rotinas/cancelar-depositos-expirados', rotinasAuth, lockMiddle
 
 // Avisa quem se cadastrou ontem que dá pra falar com a Purg pelo WhatsApp (diário — 08:00)
 router.post('/api/rotinas/lembrete-whatsapp', rotinasAuth, lockMiddleware, LembreteWhatsappController.executar);
+
+// Lembra no Telegram todo saque ainda "Processando" (de hora em hora)
+router.post('/api/rotinas/lembrete-saque-pendente', rotinasAuth, lockMiddleware, LembreteSaquePendenteController.executar);
+
+// Financeiro (Sona): busca avisos pendentes (vencimento, atraso, caixa, orcamento, resumo da semana, fechamento do mes) e manda como push (de hora em hora)
+router.post('/api/rotinas/financeiro-avisos', rotinasAuth, lockMiddleware, FinanceiroAvisosController.executar);
 
 // Pix Automático (Efí) — criação das cobranças do dia e sincronização de segurança
 const PixAutomaticoRotinasController = require('../controllers/rotinas/controller_pix_automatico_rotinas');

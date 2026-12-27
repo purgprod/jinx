@@ -41,9 +41,29 @@ function sqlPreview(sql) {
     return (typeof sql === 'object' ? sql.sql : sql)?.replace(/\s+/g, ' ').trim() ?? '?';
 }
 
+// Hash de senha / senha de negociação / tokens nunca vão pro log — esses
+// logs ficam 60 dias em disco e as últimas linhas são mandadas pro n8n/
+// Gemini na análise de erro (/api/webhook/nami/logs-recentes). Hash bcrypt
+// de código de recuperação de 6 dígitos se quebra em minutos.
+const CHAVES_OCULTAS = /^(password|senha|senha_negociacao|nova_senha|senha_atual|token|token_convite|refresh_token|access_token|push_token)$/i;
+function ocultarSensiveis(valor) {
+    try {
+        return JSON.stringify(valor, (k, v) => (CHAVES_OCULTAS.test(k) && v ? '***' : v));
+    } catch {
+        return '[não serializável]';
+    }
+}
+
+// Params de query que mexe em senha/token (ex: UPDATE users SET password = ?)
+// também são ocultados — chegam como array posicional, sem nome de campo.
+function paramsPreview(sql, params) {
+    if (/password|senha|token/i.test(typeof sql === 'object' ? sql.sql : String(sql))) return '[ocultos — query com senha/token]';
+    return JSON.stringify(params ?? []);
+}
+
 function resultPreview(rows) {
     const count = Array.isArray(rows) ? `${rows.length} row(s)` : 'ok';
-    return `${count} | ${JSON.stringify(rows).substring(0, 400)}`;
+    return `${count} | ${(ocultarSensiveis(rows) || '').substring(0, 400)}`;
 }
 
 function wrapAsyncMethod(target, method, tag) {
@@ -51,7 +71,7 @@ function wrapAsyncMethod(target, method, tag) {
     target[method] = async function (sql, params) {
         const preview = sqlPreview(sql);
         if (logger.isDebugEnabled()) {
-            logger.debug(`[${tag}] ${preview} | params: ${JSON.stringify(params ?? [])}`);
+            logger.debug(`[${tag}] ${preview} | params: ${paramsPreview(sql, params)}`);
         }
         const result = await original(sql, params);
         if (logger.isDebugEnabled()) {
@@ -70,7 +90,7 @@ pool.query = function (sql, values, callback) {
     const preview = sqlPreview(sql);
 
     if (logger.isDebugEnabled() && !isHealthCheck) {
-        logger.debug(`[SQL] ${preview} | params: ${JSON.stringify(vals ?? [])}`);
+        logger.debug(`[SQL] ${preview} | params: ${paramsPreview(sql, vals)}`);
     }
 
     const wrappedCb = function (err, results, fields) {

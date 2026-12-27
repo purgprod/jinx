@@ -12,7 +12,7 @@ const BuscarSaquePorE2eModel = {
      */
     async getSaquePorE2e(endToEndId) {
         const query = `
-            SELECT id, usuario_id, valor_saque, status_saque
+            SELECT id, usuario_id, valor_saque, status_saque, chave_pix, motivo
             FROM saques
             WHERE e2e_id = ?
             LIMIT 1;

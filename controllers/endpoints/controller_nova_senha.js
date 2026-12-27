@@ -1,6 +1,6 @@
-const bcrypt = require('bcrypt');
 const { findUserByEmail } = require('../../models/endpoints/model_autenticacao_purg');
 const { atualizarSenha } = require('../../models/endpoints/model_troca_senha');
+const { verificarCodigo, consumirCodigo } = require('../../services/recuperacao_senha_service');
 const logger = require('../../logger');
 
 exports.novaSenha = async (req, res) => {
@@ -14,10 +14,17 @@ exports.novaSenha = async (req, res) => {
             return res.status(401).json({ success: false, message: 'Código inválido.' });
         }
 
-        const codigoValido = await bcrypt.compare(String(codigo), usuario.password);
+        const { ok, codigoId } = await verificarCodigo(usuario.usuario_id, codigo);
 
-        if (!codigoValido) {
-            logger.warn(`Nova senha: código incorreto para o usuário ID: ${usuario.usuario_id}`);
+        if (!ok) {
+            logger.warn(`Nova senha: código incorreto, expirado ou sem tentativas para o usuário ID: ${usuario.usuario_id}`);
+            return res.status(401).json({ success: false, message: 'Código inválido.' });
+        }
+
+        // Consome ANTES de trocar a senha: se duas requisições chegarem juntas
+        // com o mesmo código, só uma consegue marcar como usado.
+        if (!(await consumirCodigo(codigoId))) {
+            logger.warn(`Nova senha: código já usado para o usuário ID: ${usuario.usuario_id}`);
             return res.status(401).json({ success: false, message: 'Código inválido.' });
         }
 

@@ -81,7 +81,10 @@ const RankingController = {
     /**
      * POST /api/v1/ranking/contatos
      * Body: { telefones: string[] } — números lidos dos contatos do celular
-     * do usuário (app nativo). Retorna o ranking só de quem está nessa lista.
+     * do usuário (app nativo). Retorna o ranking de quem está nessa lista,
+     * sempre incluindo o próprio usuário logado (ele raramente tem o próprio
+     * número salvo nos contatos do celular, mas deve aparecer no ranking
+     * de qualquer forma).
      */
     async getRankingContatos(req, res) {
         const { telefones } = req.body;
@@ -89,13 +92,11 @@ const RankingController = {
             return res.status(400).json({ error: 'Campo "telefones" deve ser uma lista não vazia.' });
         }
 
+        const usuarioId = req.session.user.id;
         const celulares = [...new Set(telefones.map(removerCodigoPais).filter(c => c.length === 10 || c.length === 11))];
-        if (celulares.length === 0) {
-            return res.status(200).json([]);
-        }
 
         try {
-            const ranking = await RankingModel.getRankingPorCelulares(celulares);
+            const ranking = await RankingModel.getRankingPorCelulares(celulares, usuarioId);
             return res.status(200).json(ranking);
         } catch (err) {
             logger.error('[Ranking] Erro ao buscar ranking de contatos', { erro: err.message });

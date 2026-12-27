@@ -42,11 +42,22 @@ const MetaVencidaUsuarioModel = {
             WHERE o.usuario_id = ?
               AND o.status_ativo = 1
               AND o.objetivo_completo = 0
-              AND DATEDIFF(CURDATE(), o.data_limite) > 10
+              AND DATEDIFF(CURDATE(), o.data_limite) > 0
+              AND (o.objetivo_investir - o.saldo_alocado) > 0.009
             ORDER BY o.data_limite ASC, o.objetivo_numero ASC
         `;
+        // Todas as vencidas que ainda faltam pagar (entram no valor do "Pagar
+        // agora", pra um PIX só resolver tudo). A tela só aparece se ao menos
+        // uma passou da tolerância de 10 dias.
         const metas = await query(sqlMetas, [usuarioId]);
-        if (metas.length === 0) return null;
+        const passouTolerancia = metas.some((m) => {
+            const d = new Date(m.mes_referente);
+            const hoje = new Date();
+            const dias = Math.floor((Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+                - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+            return dias > 10;
+        });
+        if (metas.length === 0 || !passouTolerancia) return null;
 
         const objetivoId       = metas[0].objetivo_id;
         const valorPendenteSum = metas.reduce((soma, m) => soma + Number(m.valor_pendente), 0);

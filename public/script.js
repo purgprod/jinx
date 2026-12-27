@@ -21,6 +21,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const rankingButton   = document.getElementById("rankingButton");
     const saudeUsuariosButton = document.getElementById("saudeUsuariosButton");
     const luluButton      = document.getElementById("luluButton");
+    const analyticsFinanceiroButton = document.getElementById("analyticsFinanceiroButton");
+    const analyticsAquisicaoButton  = document.getElementById("analyticsAquisicaoButton");
     const pixAutomaticoButton = document.getElementById("pixAutomaticoButton");
     const chatIaButton    = document.getElementById("chatIaButton");
     const familiaButton   = document.getElementById("familiaButton");
@@ -57,6 +59,8 @@ document.addEventListener("DOMContentLoaded", () => {
         '/ranking':                rankingButton,
         '/saude-usuarios':         saudeUsuariosButton,
         '/lulu':                   luluButton,
+        '/analytics-financeiro':   analyticsFinanceiroButton,
+        '/analytics-aquisicao':    analyticsAquisicaoButton,
         '/pix-automatico':         pixAutomaticoButton,
         '/chat-ia':                chatIaButton,
         '/familia':                familiaButton,
@@ -217,6 +221,20 @@ document.addEventListener("DOMContentLoaded", () => {
         pushButton.addEventListener("click", () => {
             pushRoute('/push');
             loadPushPanel();
+        });
+    }
+
+    if (analyticsFinanceiroButton) {
+        analyticsFinanceiroButton.addEventListener("click", () => {
+            pushRoute('/analytics-financeiro');
+            loadAnalyticsFinanceiroPanel();
+        });
+    }
+
+    if (analyticsAquisicaoButton) {
+        analyticsAquisicaoButton.addEventListener("click", () => {
+            pushRoute('/analytics-aquisicao');
+            loadAnalyticsAquisicaoPanel();
         });
     }
 

@@ -12,7 +12,13 @@ class DadosCadastroController {
         try {
             const dadosDadosCadastro = await DadosCadastroModel.getDadosCadastro(usuarioId);
             if (dadosDadosCadastro) {
-                res.status(200).json(dadosDadosCadastro);
+                // O model faz SELECT * em users — hash de senha nunca sai pra
+                // fora, nem pro próprio dono. senha_negociacao vira só
+                // true/null (mesma "veracidade" de antes, caso o app use isso
+                // pra saber se a senha de negociação já foi criada).
+                const { password, ...semSenha } = dadosDadosCadastro;
+                semSenha.senha_negociacao = dadosDadosCadastro.senha_negociacao ? true : null;
+                res.status(200).json(semSenha);
 	    } else {
                 res.status(404).json({ message: 'Nenhum dado cadastral encontrado.' });
             }
