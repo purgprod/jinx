@@ -329,7 +329,7 @@ Fora do Node: crontab do root `0 5 * * *` → `scripts/backup_mysql_drive.sh` (d
 Unit systemd: `WorkingDirectory=/root/dados/jinx`, `ExecStart=/usr/bin/npm start`, `Restart=always`, `After=mariadb.service`.
 nginx (`/etc/nginx/sites-enabled/jinx.purg.com.br`): TLS, bloqueio de `/.env` e `/.git`, mTLS opcional com a CA da Efí em `/api/pix/webhook`, proxy para `localhost:3000`.
 
-Firewall (iptables, persistido em `/etc/iptables/rules.v4|v6` via `netfilter-persistent`): política INPUT **DROP**. Só passam loopback, conexões estabelecidas, ICMP e TCP 22/80/443. A porta 3000 só é acessível localmente, via nginx. Script de referência: `/root/dados/purg-docs/rotinas/firewall_basico.sh`. SSH só por chave (`PasswordAuthentication no`). O Metabase (Docker, porta 4000) está **parado** desde 27/12/2026: era legado, sem uso desde 21/05/2026.
+Firewall (iptables, persistido em `/etc/iptables/rules.v4|v6` via `netfilter-persistent`): política INPUT **DROP**. Só passam loopback, conexões estabelecidas, ICMP e TCP 22/80/443. A porta 3000 só é acessível localmente, via nginx. Script de referência: `/root/dados/purg-docs/rotinas/firewall_basico.sh`. SSH só por chave (`PasswordAuthentication no`). O Metabase (Docker, porta 4000), legado sem uso desde 21/05/2026, foi **removido** em 28/12/2026 (container, imagem, dados e usuário `metabase_ro`).
 
 ### Git
 - Remoto `git@github.com:purgprod/jinx.git`. Branches `develop-N` (sequencial). Mensagem no padrão `jinx-develop-N: <resumo>`.
